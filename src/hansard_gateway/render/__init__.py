@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from hansard_gateway.origin import current_base
 from hansard_gateway.models import HansardReport, SearchHit, SearchPage
 from hansard_gateway.config import settings
 from hansard_gateway.render.cite import (
@@ -157,7 +158,7 @@ def _render(template: str, protected: bool, token: Optional[str] = None,
     return tmpl.render(
         robots=_PROTECTED_ROBOTS if protected else None,
         referrer=_REFERRER_POLICY,
-        base=settings.public_base_url.rstrip("/"),
+        base=current_base(settings.public_base_url),
         token=token,
         speaker_label=speaker_label,
         classify_speaker=classify_speaker,

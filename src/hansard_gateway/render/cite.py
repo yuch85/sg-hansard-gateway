@@ -30,6 +30,7 @@ import re
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
+from hansard_gateway.origin import current_base
 from hansard_gateway.models import HansardReport, Speech
 from hansard_gateway.render.urls import abs_report_url
 
@@ -144,7 +145,7 @@ def measure_non_cite_page(
     html = env.get_template(template).render(
         robots=_PROTECTED_ROBOTS,
         referrer=_REFERRER_POLICY,
-        base=settings.public_base_url.rstrip("/"),
+        base=current_base(settings.public_base_url),
         token=token,
         **_nav_context(token),
         speech_cites=[],

@@ -13,12 +13,13 @@ from __future__ import annotations
 from typing import Optional
 from urllib.parse import quote
 
+from hansard_gateway.origin import current_base
 from hansard_gateway.config import settings
 
 
 def _base() -> str:
     """The public base URL without a trailing slash (single source)."""
-    return settings.public_base_url.rstrip("/")
+    return current_base(settings.public_base_url)
 
 
 def abs_report_url(*, token: str, link_id: str,

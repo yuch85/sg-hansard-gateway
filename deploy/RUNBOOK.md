@@ -893,3 +893,25 @@ docker inspect hansard-gateway --format '{{.Image}}'
 # image identities on the record) and a pointer to the acceptance
 # evidence (screenshots, corpus diffs, digests).
 ```
+
+## Optional: alternate public origin (HANSARD_ALT_ORIGINS)
+
+Off by default. When `HANSARD_ALT_ORIGINS` is set to a comma list of bare
+`https://host` origins, a request whose Host header exactly matches one of them
+gets absolute links on that origin. Any other Host keeps the canonical
+`public_base_url`. Tokens, auth and the backend are unchanged. The proxy must
+route the alternate host to the same backend, and its vhost must keep the same
+no-access-log rule as the canonical one (D-09).
+
+Persistence: the variable lives only where the container is created. A release
+upgrade that recreates the container silently drops it, and links fall back to
+the canonical origin. So put it in the run recipe, for example:
+
+```bash
+# <ENV_FILE> (0600, never committed) contains one line:
+#   HANSARD_ALT_ORIGINS=https://<ALT_HOST>
+# and the docker run recipe carries:  --env-file <ENV_FILE>
+# After every container recreate, check the live env (names, not secrets):
+docker inspect hansard-gateway --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^HANSARD_ALT_ORIGINS='
+# And fetch the alternate host's start page: its links must stay on <ALT_HOST>.
+```

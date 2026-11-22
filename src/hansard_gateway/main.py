@@ -12,6 +12,8 @@ token *label* only (D-09/D-10, release-blocking); uvicorn access logging is off.
 
 from __future__ import annotations
 
+import os
+
 import logging
 from datetime import datetime, timezone
 from typing import Optional
@@ -27,6 +29,9 @@ from hansard_gateway.auth import (
 )
 from hansard_gateway.api_guide import API_GUIDE, patched_openapi
 from hansard_gateway.config import Settings, settings
+from hansard_gateway.origin import (
+    ENV_ALT_ORIGINS, AltOriginMiddleware, parse_alt_origins,
+)
 from hansard_gateway import render
 from hansard_gateway import error_responses
 from hansard_gateway.logging_setup import (
@@ -250,6 +255,12 @@ def create_app(
     # Structured request logging: one sanitized JSON line per authenticated
     # request (token_label, never the token). Added last so it wraps all routes.
     app.add_middleware(RequestLoggerMiddleware, settings=cfg)
+
+    # Alternate public origins (env-allowlisted, off when unset): links in a
+    # request whose Host exactly matches get that origin; else canonical.
+    _alt = parse_alt_origins(os.environ.get(ENV_ALT_ORIGINS), cfg.public_base_url)
+    if _alt:
+        app.add_middleware(AltOriginMiddleware, allowed=_alt)
 
     # Apply the R-2b machine contract (enum date params) to the cached spec.
     app.openapi = patched_openapi(app)
