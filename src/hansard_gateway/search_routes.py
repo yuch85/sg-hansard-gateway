@@ -3,7 +3,8 @@
 Both routes are mounted on the SAME protected router as /report (Wave 3
 carry-forward): auth gate -> rate gate -> cache -> providers -> render.
 SPRS is authoritative; Pair augments discovery (spec §6). The date route is
-TOC-only — one searchResult sweep, no inline topic fetches (D-05).
+TOC-only — the local index or one searchResult sweep, no inline topic
+fetches (D-05).
 
 Provider/client/refine/response-helper bodies live in
 :mod:`hansard_gateway.search.providers` (300-LOC split, Phase 27.1 wave 4).
@@ -35,7 +36,7 @@ from hansard_gateway.search.providers import (
     run_search,
     search_refine,
     select_page,
-    sweep_sitting,
+    sitting_toc,
     truncated_note,
     upstream_failed,
 )
@@ -244,7 +245,8 @@ def register_search_routes(
         hits = cache.get(key=key)
         request.scope["state"]["cache_hit"] = hits is not None
         if hits is None:
-            hits = await sweep_sitting(gate=gate, ctx=ctx, sitting=parsed)
+            hits = await sitting_toc(
+                index=index, gate=gate, ctx=ctx, sitting=parsed)
             if hits is None:
                 return upstream_failed(format, ctx.token, "sitting sweep failed")
             cache.set(key=key, value=hits)

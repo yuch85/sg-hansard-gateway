@@ -78,7 +78,7 @@ _SPRS2_REPORT_ROUTE = "/search/#/report"
 _SPRS3_REPORT_ROUTE = "/search/#/fullreport"
 #: Sitting dates strictly after this one live in the sprs3 silo (SPRS SPA
 #: boundary, 2012-09-10).
-_SPRS3_BOUNDARY_ISO = "2012-09-10"
+SPRS3_BOUNDARY_ISO = "2012-09-10"
 
 #: Spec-style ``htmlFileName`` grammar (D-02), e.g. ``026_19950301_S0002_T0009``.
 #: The ``_S{N}_T{N}`` suffix makes the era unambiguous from the id alone, and
@@ -133,7 +133,7 @@ def topic_source_url(*, report_id: str, sitting_date_iso: str) -> str:
 
     route = (
         _SPRS3_TOPIC_ROUTE
-        if sitting_date_iso > _SPRS3_BOUNDARY_ISO
+        if sitting_date_iso > SPRS3_BOUNDARY_ISO
         else _SPRS2_TOPIC_ROUTE
     )
     return f"{base}{route}?reportid={report_id}"

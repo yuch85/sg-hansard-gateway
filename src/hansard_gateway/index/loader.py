@@ -234,6 +234,13 @@ class IndexService:
             "reports_for_sitting", queries.reports_for_sitting, day, default=[]
         )
 
+    def sitting_reports(self, day: str, min_crawl_lag_days: int) -> list:
+        """Full rows for one sitting, in SPRS order (see queries)."""
+        return self._query(
+            "sitting_reports", queries.sitting_reports, day,
+            min_crawl_lag_days, default=[]
+        )
+
     def terms_by_norm(self) -> list:
         """All terms as (surface, norm, doc_count) — related-terms source."""
         return self._query("terms_by_norm", queries.terms_by_norm, default=[])

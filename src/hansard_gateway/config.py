@@ -176,6 +176,10 @@ class Settings:
     #: first; interval 0 = every run. Older sittings: crawl_recrawl_age_days.
     crawl_recheck_tiers: tuple[tuple[int, int], ...] = ((30, 0), (90, 7))
 
+    #: /date/{day} is served from the index once the sitting has been crawled
+    #: at least this many days after it sat; earlier crawls may be incomplete.
+    date_index_min_crawl_lag_days: int = 30
+
     # --- In-image crawl loop (Phase 27.5) ---
     #: =1 runs the crawl loop next to the server; off by default so a bare
     #: `docker run` never crawls.

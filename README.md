@@ -133,7 +133,8 @@ The gateway is deliberately a thin layer, not a platform:
   vector index.
 - **A local term index where it helps.** The optional crawl builds a small
   SQLite term index that powers the A-Z topic ladder, the facet pages
-  (years / members / bills), and exact-term search boosting. Without it the
+  (years / members / bills), exact-term search boosting, and the report list
+  of sittings since September 2012 that have settled. Without it the
   gateway degrades to live upstream retrieval only — it still works.
 - **One upstream, host-locked.** Live fetches go only to the allowlisted
   parliamentary hosts (`sprs.parl.gov.sg`, `search.pair.gov.sg`); there is
