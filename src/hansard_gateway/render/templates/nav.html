@@ -3,27 +3,11 @@
 {% block content %}
   <h1>Topics starting with “{{ page.prefix }}”</h1>
 
-  {% if terms %}
-  <h2>Topics</h2>
-  <ul class="term-columns">
-    {% for t in terms %}
-    <li>
-      <a href="{{ term_url(t.surface, t.kind) }}">{{ t.surface }}</a>
-      <span class="u">{{ term_url(t.surface, t.kind) }}</span>
-      — {{ t.kind }}, {{ t.doc_count }} report{% if t.doc_count != 1 %}s{% endif %}
-      {% if t.first_date %}, {{ t.first_date }} – {{ t.last_date }}{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% if truncated %}
   <p>
-    This list is truncated. Narrowing by one more letter
-    (use “Narrow further” below) shows the rest.
+    {{ total }} topic{% if total != 1 %}s{% endif %}{% if truncated %},
+    the {{ terms|length }} most frequent listed below. Use the narrower links
+    to reach the rest{% endif %}.
   </p>
-  {% endif %}
-  {% else %}
-  <p>No topics under this prefix yet — use the links below to navigate.</p>
-  {% endif %}
 
   {% if children %}
   <section class="narrow-further">
@@ -43,6 +27,27 @@
     {% endfor %}
   </ul>
   </section>
+  {% endif %}
+
+  {% if words %}
+  <section class="whole-words">
+  <h2>Whole words</h2>
+  <ul>
+    {% for w in words %}
+    <li>
+      <a href="{{ word_url(w.word) }}">{{ w.word }}</a>
+      <span class="u">{{ word_url(w.word) }}</span> — {{ w.n_terms }} topics
+    </li>
+    {% endfor %}
+  </ul>
+  </section>
+  {% endif %}
+
+  {% if terms %}
+  <h2>Topics</h2>
+  {% include "_terms.html" %}
+  {% else %}
+  <p>No topics under this prefix yet — use the links below to navigate.</p>
   {% endif %}
 
   <h2>Navigation</h2>

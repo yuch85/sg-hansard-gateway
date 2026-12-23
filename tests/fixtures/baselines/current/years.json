@@ -3,7 +3,6 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/year/2025",
     "https://hansard.example.org/a/hg_…/year/2024",
@@ -17,14 +16,12 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "anchor_texts": [
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills",
     "2025",
     "2024",
@@ -38,14 +35,12 @@
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills"
   ],
   "u_texts": [
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/year/2025",
     "https://hansard.example.org/a/hg_…/year/2024",
@@ -59,110 +54,99 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "correspondence": [
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 16
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 17
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 18
+      "u_index": 16
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2025",
       "u_twin": true,
-      "u_index": 5
+      "u_index": 4
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2024",
       "u_twin": true,
-      "u_index": 6
+      "u_index": 5
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2023",
       "u_twin": true,
-      "u_index": 7
+      "u_index": 6
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2020",
       "u_twin": true,
-      "u_index": 8
+      "u_index": 7
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2001",
       "u_twin": true,
-      "u_index": 9
+      "u_index": 8
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/1988",
       "u_twin": true,
-      "u_index": 10
+      "u_index": 9
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years?format=json",
       "u_twin": true,
-      "u_index": 12
+      "u_index": 11
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years?format=text",
       "u_twin": true,
-      "u_index": 13
+      "u_index": 12
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 16
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 17
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 18
+      "u_index": 16
     }
   ],
   "counts": {
-    "total_anchors": 19,
-    "absolute_anchors": 19,
-    "u_spans": 19
+    "total_anchors": 17,
+    "absolute_anchors": 17,
+    "u_spans": 17
   },
   "nav_strip": 2,
   "format_links": {
@@ -173,5 +157,5 @@
       "https://hansard.example.org/a/hg_…/years?format=text"
     ]
   },
-  "byte_size": 13012
+  "byte_size": 12618
 }

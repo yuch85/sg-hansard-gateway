@@ -3,8 +3,16 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/years",
+    "https://hansard.example.org/a/hg_…/concepts",
+    "https://hansard.example.org/a/hg_…/date/2025-01-08",
+    "https://hansard.example.org/a/hg_…/date/2024-02-20",
+    "https://hansard.example.org/a/hg_…/date/2023-05-10",
+    "https://hansard.example.org/a/hg_…/date/2020-03-01",
+    "https://hansard.example.org/a/hg_…/date/2001-06-20",
+    "https://hansard.example.org/a/hg_…/date/1988-11-15",
     "https://hansard.example.org/a/hg_…/nav/a",
     "https://hansard.example.org/a/hg_…/nav/b",
     "https://hansard.example.org/a/hg_…/nav/c",
@@ -56,28 +64,26 @@
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
     "https://hansard.example.org/a/hg_…/search?q=Use%20of%20Bus%20Boarding%20Ramps",
-    "https://hansard.example.org/a/hg_…/date/2025-01-08",
-    "https://hansard.example.org/a/hg_…/date/2024-02-20",
-    "https://hansard.example.org/a/hg_…/date/2023-05-10",
-    "https://hansard.example.org/a/hg_…/date/2020-03-01",
-    "https://hansard.example.org/a/hg_…/date/2001-06-20",
-    "https://hansard.example.org/a/hg_…/date/1988-11-15",
-    "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
-    "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/?format=json",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "anchor_texts": [
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills",
+    "Bills A-Z",
+    "Browse by year",
+    "Legal concepts",
+    "2025-01-08",
+    "2024-02-20",
+    "2023-05-10",
+    "2020-03-01",
+    "2001-06-20",
+    "1988-11-15",
     "a",
     "b",
     "c",
@@ -129,28 +135,26 @@
     "Health Information Bill (Amendment No. 2)",
     "Heng Chee How",
     "Use of Bus Boarding Ramps",
-    "2025-01-08",
-    "2024-02-20",
-    "2023-05-10",
-    "2020-03-01",
-    "2001-06-20",
-    "1988-11-15",
-    "Browse by year",
-    "Browse by member",
-    "Bills A-Z",
     "This page as JSON",
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills"
   ],
   "u_texts": [
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/years",
+    "https://hansard.example.org/a/hg_…/concepts",
+    "https://hansard.example.org/a/hg_…/date/2025-01-08",
+    "https://hansard.example.org/a/hg_…/date/2024-02-20",
+    "https://hansard.example.org/a/hg_…/date/2023-05-10",
+    "https://hansard.example.org/a/hg_…/date/2020-03-01",
+    "https://hansard.example.org/a/hg_…/date/2001-06-20",
+    "https://hansard.example.org/a/hg_…/date/1988-11-15",
     "https://hansard.example.org/a/hg_…/nav/a",
     "https://hansard.example.org/a/hg_…/nav/b",
     "https://hansard.example.org/a/hg_…/nav/c",
@@ -202,383 +206,363 @@
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
     "https://hansard.example.org/a/hg_…/search?q=Use%20of%20Bus%20Boarding%20Ramps",
-    "https://hansard.example.org/a/hg_…/date/2025-01-08",
-    "https://hansard.example.org/a/hg_…/date/2024-02-20",
-    "https://hansard.example.org/a/hg_…/date/2023-05-10",
-    "https://hansard.example.org/a/hg_…/date/2020-03-01",
-    "https://hansard.example.org/a/hg_…/date/2001-06-20",
-    "https://hansard.example.org/a/hg_…/date/1988-11-15",
-    "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
-    "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/?format=json",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "correspondence": [
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 67
+      "u_index": 66
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 67
+      "u_index": 66
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 68
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 69
+      "u_index": 67
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 70
+      "u_index": 68
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/a",
+      "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 5
+      "u_index": 68
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/b",
+      "href": "https://hansard.example.org/a/hg_…/years",
+      "u_twin": true,
+      "u_index": 67
+    },
+    {
+      "href": "https://hansard.example.org/a/hg_…/concepts",
       "u_twin": true,
       "u_index": 6
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/c",
+      "href": "https://hansard.example.org/a/hg_…/date/2025-01-08",
       "u_twin": true,
       "u_index": 7
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/d",
+      "href": "https://hansard.example.org/a/hg_…/date/2024-02-20",
       "u_twin": true,
       "u_index": 8
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/e",
+      "href": "https://hansard.example.org/a/hg_…/date/2023-05-10",
       "u_twin": true,
       "u_index": 9
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/f",
+      "href": "https://hansard.example.org/a/hg_…/date/2020-03-01",
       "u_twin": true,
       "u_index": 10
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/g",
+      "href": "https://hansard.example.org/a/hg_…/date/2001-06-20",
       "u_twin": true,
       "u_index": 11
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/h",
+      "href": "https://hansard.example.org/a/hg_…/date/1988-11-15",
       "u_twin": true,
       "u_index": 12
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/i",
+      "href": "https://hansard.example.org/a/hg_…/nav/a",
       "u_twin": true,
       "u_index": 13
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/j",
+      "href": "https://hansard.example.org/a/hg_…/nav/b",
       "u_twin": true,
       "u_index": 14
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/k",
+      "href": "https://hansard.example.org/a/hg_…/nav/c",
       "u_twin": true,
       "u_index": 15
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/l",
+      "href": "https://hansard.example.org/a/hg_…/nav/d",
       "u_twin": true,
       "u_index": 16
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/m",
+      "href": "https://hansard.example.org/a/hg_…/nav/e",
       "u_twin": true,
       "u_index": 17
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/n",
+      "href": "https://hansard.example.org/a/hg_…/nav/f",
       "u_twin": true,
       "u_index": 18
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/o",
+      "href": "https://hansard.example.org/a/hg_…/nav/g",
       "u_twin": true,
       "u_index": 19
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/p",
+      "href": "https://hansard.example.org/a/hg_…/nav/h",
       "u_twin": true,
       "u_index": 20
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/q",
+      "href": "https://hansard.example.org/a/hg_…/nav/i",
       "u_twin": true,
       "u_index": 21
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/r",
+      "href": "https://hansard.example.org/a/hg_…/nav/j",
       "u_twin": true,
       "u_index": 22
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/s",
+      "href": "https://hansard.example.org/a/hg_…/nav/k",
       "u_twin": true,
       "u_index": 23
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/t",
+      "href": "https://hansard.example.org/a/hg_…/nav/l",
       "u_twin": true,
       "u_index": 24
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/u",
+      "href": "https://hansard.example.org/a/hg_…/nav/m",
       "u_twin": true,
       "u_index": 25
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/v",
+      "href": "https://hansard.example.org/a/hg_…/nav/n",
       "u_twin": true,
       "u_index": 26
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/w",
+      "href": "https://hansard.example.org/a/hg_…/nav/o",
       "u_twin": true,
       "u_index": 27
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/x",
+      "href": "https://hansard.example.org/a/hg_…/nav/p",
       "u_twin": true,
       "u_index": 28
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/y",
+      "href": "https://hansard.example.org/a/hg_…/nav/q",
       "u_twin": true,
       "u_index": 29
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/z",
+      "href": "https://hansard.example.org/a/hg_…/nav/r",
       "u_twin": true,
       "u_index": 30
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/0",
+      "href": "https://hansard.example.org/a/hg_…/nav/s",
       "u_twin": true,
       "u_index": 31
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/1",
+      "href": "https://hansard.example.org/a/hg_…/nav/t",
       "u_twin": true,
       "u_index": 32
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/2",
+      "href": "https://hansard.example.org/a/hg_…/nav/u",
       "u_twin": true,
       "u_index": 33
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/3",
+      "href": "https://hansard.example.org/a/hg_…/nav/v",
       "u_twin": true,
       "u_index": 34
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/4",
+      "href": "https://hansard.example.org/a/hg_…/nav/w",
       "u_twin": true,
       "u_index": 35
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/5",
+      "href": "https://hansard.example.org/a/hg_…/nav/x",
       "u_twin": true,
       "u_index": 36
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/6",
+      "href": "https://hansard.example.org/a/hg_…/nav/y",
       "u_twin": true,
       "u_index": 37
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/7",
+      "href": "https://hansard.example.org/a/hg_…/nav/z",
       "u_twin": true,
       "u_index": 38
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/8",
+      "href": "https://hansard.example.org/a/hg_…/nav/0",
       "u_twin": true,
       "u_index": 39
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/nav/9",
+      "href": "https://hansard.example.org/a/hg_…/nav/1",
       "u_twin": true,
       "u_index": 40
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=oral-answer",
+      "href": "https://hansard.example.org/a/hg_…/nav/2",
       "u_twin": true,
       "u_index": 41
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=bill",
+      "href": "https://hansard.example.org/a/hg_…/nav/3",
       "u_twin": true,
       "u_index": 42
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=written-answer",
+      "href": "https://hansard.example.org/a/hg_…/nav/4",
       "u_twin": true,
       "u_index": 43
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Economic%20Recovery%20and%20Jobs",
+      "href": "https://hansard.example.org/a/hg_…/nav/5",
       "u_twin": true,
       "u_index": 44
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Fisheries%20and%20Marine%20Policy",
+      "href": "https://hansard.example.org/a/hg_…/nav/6",
       "u_twin": true,
       "u_index": 45
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Government%20Accounting%20and%20Audit",
+      "href": "https://hansard.example.org/a/hg_…/nav/7",
       "u_twin": true,
       "u_index": 46
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
+      "href": "https://hansard.example.org/a/hg_…/nav/8",
       "u_twin": true,
       "u_index": 47
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Tan%20Chun%20Seng",
+      "href": "https://hansard.example.org/a/hg_…/nav/9",
       "u_twin": true,
       "u_index": 48
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Alice%20Tan",
+      "href": "https://hansard.example.org/a/hg_…/search?q=oral-answer",
       "u_twin": true,
       "u_index": 49
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Data%20Protection%20and%20Cybersecurity",
+      "href": "https://hansard.example.org/a/hg_…/search?q=bill",
       "u_twin": true,
       "u_index": 50
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Foo%20Ah%20Kow",
+      "href": "https://hansard.example.org/a/hg_…/search?q=written-answer",
       "u_twin": true,
       "u_index": 51
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Economic%20Recovery%20and%20Jobs",
       "u_twin": true,
       "u_index": 52
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Fisheries%20and%20Marine%20Policy",
       "u_twin": true,
       "u_index": 53
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Government%20Accounting%20and%20Audit",
       "u_twin": true,
       "u_index": 54
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Use%20of%20Bus%20Boarding%20Ramps",
+      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
       "u_twin": true,
       "u_index": 55
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/2025-01-08",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Tan%20Chun%20Seng",
       "u_twin": true,
       "u_index": 56
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/2024-02-20",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Alice%20Tan",
       "u_twin": true,
       "u_index": 57
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/2023-05-10",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Data%20Protection%20and%20Cybersecurity",
       "u_twin": true,
       "u_index": 58
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/2020-03-01",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Foo%20Ah%20Kow",
       "u_twin": true,
       "u_index": 59
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/2001-06-20",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
       "u_twin": true,
       "u_index": 60
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/date/1988-11-15",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
       "u_twin": true,
       "u_index": 61
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/years",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
       "u_twin": true,
-      "u_index": 68
+      "u_index": 62
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/members",
+      "href": "https://hansard.example.org/a/hg_…/search?q=Use%20of%20Bus%20Boarding%20Ramps",
       "u_twin": true,
-      "u_index": 69
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/bills",
-      "u_twin": true,
-      "u_index": 70
+      "u_index": 63
     },
     {
       "href": "https://hansard.example.org/a/hg_…/?format=json",
       "u_twin": true,
-      "u_index": 65
+      "u_index": 64
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 67
+      "u_index": 66
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 67
+      "u_index": 66
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 68
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 69
+      "u_index": 67
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 70
+      "u_index": 68
     }
   ],
   "counts": {
-    "total_anchors": 71,
-    "absolute_anchors": 71,
-    "u_spans": 71
+    "total_anchors": 69,
+    "absolute_anchors": 69,
+    "u_spans": 69
   },
   "nav_strip": 2,
   "format_links": {
@@ -587,5 +571,5 @@
     ],
     "text": []
   },
-  "byte_size": 26197
+  "byte_size": 25803
 }

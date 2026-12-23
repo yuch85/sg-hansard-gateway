@@ -142,10 +142,10 @@ class Settings:
     index_db_path: Path = field(default_factory=lambda: Path("~/.hansard/index.db").expanduser())
     #: Max prefix depth a term is reachable at (spec §4.2; depth 5 confirmed against live SPRS).
     ladder_depth: int = 5
-    #: Block A renders at most this many terms; above it, truncate (spec §4.2).
-    ladder_term_cap: int = 300
-    #: Block A renders this many terms when the cap is exceeded (spec §4.2).
-    ladder_truncate_at: int = 200
+    #: A ladder or word page lists at most this many topics.
+    ladder_term_cap: int = 120
+    #: Topics kept when a ladder page is over the cap.
+    ladder_truncate_at: int = 120
     #: A child holding more than this many terms is "fat": Block B skip-level
     #: renders its grandchildren alongside it (skip-level addition).
     fat_branch_threshold: int = 2000

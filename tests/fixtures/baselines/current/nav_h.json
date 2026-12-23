@@ -3,14 +3,13 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/nav/he",
+    "https://hansard.example.org/a/hg_…/nav/ho",
     "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
-    "https://hansard.example.org/a/hg_…/nav/he",
-    "https://hansard.example.org/a/hg_…/nav/ho",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/nav/h?format=json",
@@ -18,21 +17,19 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "anchor_texts": [
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills",
+    "he",
+    "ho",
     "Health Information",
     "Health Information Bill",
     "Health Information Bill (Amendment No. 2)",
     "Heng Chee How",
-    "he",
-    "ho",
     "Back to the letter index",
     "Back to the launcher",
     "This page as JSON",
@@ -40,21 +37,19 @@
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills"
   ],
   "u_texts": [
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
+    "https://hansard.example.org/a/hg_…/nav/he",
+    "https://hansard.example.org/a/hg_…/nav/ho",
     "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
-    "https://hansard.example.org/a/hg_…/nav/he",
-    "https://hansard.example.org/a/hg_…/nav/ho",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/nav/h?format=json",
@@ -62,115 +57,104 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "correspondence": [
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 17
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 18
+      "u_index": 16
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 19
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
-      "u_twin": true,
-      "u_index": 5
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
-      "u_twin": true,
-      "u_index": 6
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
-      "u_twin": true,
-      "u_index": 7
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
-      "u_twin": true,
-      "u_index": 8
+      "u_index": 17
     },
     {
       "href": "https://hansard.example.org/a/hg_…/nav/he",
       "u_twin": true,
-      "u_index": 9
+      "u_index": 4
     },
     {
       "href": "https://hansard.example.org/a/hg_…/nav/ho",
       "u_twin": true,
-      "u_index": 10
+      "u_index": 5
+    },
+    {
+      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
+      "u_twin": true,
+      "u_index": 6
+    },
+    {
+      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
+      "u_twin": true,
+      "u_index": 7
+    },
+    {
+      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
+      "u_twin": true,
+      "u_index": 8
+    },
+    {
+      "href": "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
+      "u_twin": true,
+      "u_index": 9
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/nav/h?format=json",
       "u_twin": true,
-      "u_index": 13
+      "u_index": 12
     },
     {
       "href": "https://hansard.example.org/a/hg_…/nav/h?format=text",
       "u_twin": true,
-      "u_index": 14
+      "u_index": 13
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 17
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 18
+      "u_index": 16
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 19
+      "u_index": 17
     }
   ],
   "counts": {
-    "total_anchors": 20,
-    "absolute_anchors": 20,
-    "u_spans": 20
+    "total_anchors": 18,
+    "absolute_anchors": 18,
+    "u_spans": 18
   },
   "nav_strip": 2,
   "format_links": {
@@ -181,5 +165,5 @@
       "https://hansard.example.org/a/hg_…/nav/h?format=text"
     ]
   },
-  "byte_size": 13674
+  "byte_size": 13281
 }

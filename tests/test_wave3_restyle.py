@@ -72,7 +72,7 @@ ALL_RESTYLE_ENTRIES: tuple[str, ...] = OFFLINE_RESTYLE_ENTRIES + (SEARCH_ENTRY,)
 
 #: Pages whose links were changed on purpose after this wave, so wave0 no
 #: longer describes them; ``test_machine_baseline`` pins their current surface.
-CONTENT_CHANGED = ("launcher", "nav_h", "bills")
+CONTENT_CHANGED = ("launcher", "nav_h", "bills", "years", "members")
 
 #: The machine-surface fields that must stay byte-identical to wave0 after a
 #: layout-only restyle (everything except the shared-CSS byte_size growth,

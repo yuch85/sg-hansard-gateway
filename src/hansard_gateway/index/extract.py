@@ -64,7 +64,7 @@ _FIELD_SPEAKER = "mpNames"
 _FIELD_SEEN = "sittingDate"
 
 #: Sitting-date formats per era (sprs3 "8-1-2025", sprs2 "19-10-2004").
-_DATE_FORMATS: tuple[str, ...] = ("%d-%m-%Y", "%d/%m/%Y")
+_DATE_FORMATS: tuple[str, ...] = ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y")
 
 
 @dataclass(frozen=True)

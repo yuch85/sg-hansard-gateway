@@ -49,18 +49,24 @@ def test_agent_instruction_exact(client_with_index: TestClient) -> None:
 
 
 def test_sections_in_order(client_with_index: TestClient) -> None:
-    """All 8 spec §4.1 sections appear, in order."""
+    """Bills, years, concepts and recent sittings come before common topics."""
     body = client_with_index.get(f"/a/{TEST_TOKEN}/").text
     positions = [
-        body.index("Find a topic by word"),
-        body.index("Common topics"),
-        body.index("Recent sittings"),
-        body.index("Browse by year"),
-        body.index("Browse by member"),
         body.index("Bills A-Z"),
+        body.index("Browse by year"),
+        body.index("Legal concepts"),
+        body.index("<h2>Recent sittings"),
+        body.index("<h2>Find a topic by word"),
+        body.index("<h2>Common topics"),
         body.index("This page as JSON"),
     ]
-    assert positions == sorted(positions), "launcher sections out of spec order"
+    assert positions == sorted(positions), "launcher sections out of order"
+
+
+def test_no_members_link(client_with_index: TestClient) -> None:
+    for path in ("/", "/years", "/?format=json", "/?format=text"):
+        body = client_with_index.get(f"/a/{TEST_TOKEN}{path}").text
+        assert "/members" not in body and "Members" not in body
 
 
 def test_36_letter_links_with_counts(client_with_index: TestClient) -> None:
@@ -100,10 +106,10 @@ def test_common_topics_and_recent_sittings(
 
 
 def test_facet_links_present(client_with_index: TestClient) -> None:
-    """/years, /members, /bills + the R9 ?format=json sibling are rendered."""
+    """/years, /bills, /concepts + the R9 ?format=json sibling are rendered."""
     body = client_with_index.get(f"/a/{TEST_TOKEN}/").text
     assert f"/a/{TEST_TOKEN}/years" in body
-    assert f"/a/{TEST_TOKEN}/members" in body
+    assert f"/a/{TEST_TOKEN}/concepts" in body
     assert f"/a/{TEST_TOKEN}/bills" in body
     launcher = f"{settings.public_base_url.rstrip('/')}/a/{TEST_TOKEN}/"
     assert f"{launcher}?format=json" in body

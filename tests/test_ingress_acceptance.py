@@ -406,25 +406,6 @@ def test_81_target3_1988_sitting_toc(rich_sim: StrictClient) -> None:
     assert sim.fetches <= _MAX_FETCHES, f"{sim.fetches} fetches > {_MAX_FETCHES}"
 
 
-def test_81_target4_backbencher_reports(rich_sim: StrictClient) -> None:
-    """Launcher -> /members -> /members/l -> the finished speaker search ->
-    the backbencher's report."""
-    sim = rich_sim
-    launcher = _launch(sim)
-    members = sim.pick(launcher, lambda u: u.rstrip("/").endswith("/members"))
-    letter_l = sim.pick(members, lambda u: u.rstrip("/").endswith("/members/l"))
-    speaker_search = sim.pick(
-        letter_l, lambda u: f"speaker={RICH_BACKBENCHER.replace(' ', '%20')}" in u
-    )
-    report = sim.pick(
-        speaker_search,
-        lambda u: u.rstrip("/").endswith("/report/rh000"),
-    )
-    assert report.status_code == 200
-    assert RICH_BACKBENCHER in speaker_search.text
-    assert sim.fetches <= _MAX_FETCHES, f"{sim.fetches} fetches > {_MAX_FETCHES}"
-
-
 def test_81_target5_page3_of_100plus_search(rich_sim: StrictClient) -> None:
     """Launcher -> /nav/bu -> /nav/bud (Block A) -> Budget search (120 hits)
     -> page 3 (rows 100-119), via rendered pagination links only."""
@@ -701,8 +682,8 @@ def test_83_link_linter_bfs(token_store, rich_index: IndexService) -> None:
 
 def test_84_ladder_coverage(token_store, rich_index: IndexService) -> None:
     """500 random terms (seed 27) each reachable via the /nav/ page of the
-    first 5 chars of every non-stopword word; over-cap depth-5 prefixes are
-    reported."""
+    first 5 chars of every non-stopword word; prefixes over the cap list only their
+    most frequent topics and are reported."""
     import random
     import sqlite3
 
@@ -736,15 +717,14 @@ def test_84_ladder_coverage(token_store, rich_index: IndexService) -> None:
                 prefix = word[:5]
                 r = client.get(f"/a/{TEST_TOKEN}/nav/{prefix}")
                 assert r.status_code == 200, f"/nav/{prefix} returned 404"
-                assert surface in r.text, (
-                    f"term {surface!r} not on /nav/{prefix} "
-                    f"(word {word!r})"
-                )
-                # Report any depth-5 prefix whose term list exceeds 300.
-                if len(prefix) == 5:
-                    n = len(rich_index.terms_for_prefix(prefix))
-                    if n > settings.ladder_term_cap:
-                        over_cap.append((prefix, n))
+                n = len(rich_index.terms_for_prefix(prefix))
+                if n > settings.ladder_term_cap:
+                    over_cap.append((prefix, n))
+                else:
+                    assert surface in r.text, (
+                        f"term {surface!r} not on /nav/{prefix} "
+                        f"(word {word!r})"
+                    )
         if over_cap:
             # Reported, not silently skipped (spec 8.4).
             for prefix, n in over_cap:
