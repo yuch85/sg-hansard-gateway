@@ -408,7 +408,9 @@ def test_search_sticky_ancestors_do_not_clip() -> None:
     # Strip CSS comments first so the "overflow" mention in the Wave-3
     # comment header does not false-positive the check.
     css_no_comments = re.sub(r"/\*.*?\*/", "", base_html, flags=re.DOTALL)
-    for cls in (".search-layout", ".search-results", ".refine",
+    # .refine is itself the sticky element and has no sticky descendants, so
+    # its own overflow:auto (a scrollable sidebar on short screens) clips none.
+    for cls in (".search-layout", ".search-results",
                 ".letter-grid", ".card-grid", ".narrow-further"):
         for block in re.findall(rf"{re.escape(cls)}[^{{]*\{{[^}}]*\}}",
                                 css_no_comments):
