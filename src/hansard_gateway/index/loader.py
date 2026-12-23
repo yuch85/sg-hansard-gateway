@@ -22,6 +22,7 @@ from typing import Any, Optional
 
 from hansard_gateway.config import Settings, settings as _settings
 from hansard_gateway.index import queries
+from hansard_gateway.index.catalogue import Catalogue
 from hansard_gateway.index.schema import BUILD_ID_KEY
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ class IndexService:
         self._conn: Optional[sqlite3.Connection] = None
         self._build_id: Optional[str] = None
         self._cache: dict[tuple, Any] = {}
+        self._catalogue: Optional[Catalogue] = None
         self._open()
 
     def _open(self) -> None:
@@ -122,7 +124,7 @@ class IndexService:
                 if self._conn is not None:
                     self._close_conn()
                     self._build_id = None
-                    self._cache.clear()
+                    self._forget()
                 return
             probe = sqlite3.connect(
                 f"file:{self._path}?mode={_RO_MODE}", uri=True,
@@ -141,7 +143,7 @@ class IndexService:
         if disk_build_id != self._build_id:
             self._close_conn()
             self._build_id = None
-            self._cache.clear()
+            self._forget()
             self._open()
 
     def _close_conn(self) -> None:
@@ -153,7 +155,22 @@ class IndexService:
         """Release the read-only connection (idempotent)."""
         self._close_conn()
         self._build_id = None
+        self._forget()
+
+    def _forget(self) -> None:
+        """Drop everything derived from the index file that was open."""
         self._cache.clear()
+        self._catalogue = None
+
+    @property
+    def catalogue(self) -> Catalogue:
+        """The report catalogue, built once per index build."""
+        if self._conn is not None:
+            self._maybe_reopen()
+        if self._catalogue is None:
+            self._catalogue = Catalogue.build(
+                queries.indexed_reports(self._conn) if self._conn else ())
+        return self._catalogue
 
     def _query(
         self, name: str, fn, *args: Any, default: Any
