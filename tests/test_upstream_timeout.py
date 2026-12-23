@@ -188,3 +188,32 @@ def test_connect_stall_burns_retry_budget_502(client: TestClient) -> None:
     )
     # Bounded: 3 near-instant attempts + 2x 0.5s backoff ≈ 1s; 10s headroom.
     assert elapsed < _BOUND_S
+
+
+_HTML_502 = httpx.Response(502, html="<html><body>Bad gateway</body></html>")
+
+
+def test_html_error_page_is_retried(client: TestClient) -> None:
+    """An HTML 502 between us and SPRS costs one attempt, not the request."""
+    topic = {"resultHTML": {"reportId": "bill-1", "title": "A Bill",
+                            "sittingDate": "8-1-2025", "reportVersion": "sprs3",
+                            "content": "<p><strong>Mr A</strong>: Hello.</p>"}}
+    with respx.mock(base_url=UPSTREAM_BASE) as mock:
+        mock.post("/getHansardTopic").mock(
+            side_effect=[_HTML_502, httpx.Response(200, json=topic)])
+        resp = client.get(f"/a/{TEST_TOKEN}/report/bill-1?format=json")
+    assert resp.status_code == 200
+    assert resp.json()["title"] == "A Bill"
+
+
+@pytest.mark.parametrize("status", [200, 404, 502])
+def test_html_from_upstream_ends_as_a_retryable_error(
+    client: TestClient, status: int
+) -> None:
+    page = httpx.Response(status, html="<html><body>Oops</body></html>")
+    with respx.mock(base_url=UPSTREAM_BASE) as mock:
+        route = mock.post("/getHansardTopic").mock(return_value=page)
+        resp = client.get(f"/a/{TEST_TOKEN}/report/bill-1?format=json")
+    assert route.call_count == 3
+    assert resp.status_code == 502
+    assert resp.json()["error"]["retryable"] is True

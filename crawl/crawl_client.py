@@ -26,7 +26,6 @@ from hansard_gateway.config import Settings, settings as _settings
 from hansard_gateway.sprs.client import (
     _FIXED_HEADERS,
     _NO_RESULTS_MARKER,
-    _RETRYABLE_STATUSES,
     build_search_body,
 )
 
@@ -183,12 +182,11 @@ class CrawlClient:
             if status == self._settings.http_internal_error:
                 if _NO_RESULTS_MARKER in response.text:
                     return []  # EMPTY, not a failure (RESEARCH pitfall 3)
-            elif status not in _RETRYABLE_STATUSES:
+            elif status == httpx.codes.OK:
                 try:
-                    data = response.json()
+                    return self._rows(response.json())
                 except ValueError:
-                    data = None
-                return self._rows(data)
+                    pass  # an HTML page, not an empty sitting: retry
             self._sleep_backoff(attempt)
         raise CrawlTransientError(
             sitting=date.fromisoformat(date_from),

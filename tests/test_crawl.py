@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -293,6 +294,21 @@ def test_mid_build_failure_leaves_live_byte_identical(tmp_path: Path, monkeypatc
     # in live and make the failed dates look done: defect D3).
     assert state == 0
     assert not crawl_db.staging_path(live).exists()
+
+
+@pytest.mark.parametrize("status", [200, 403])
+def test_day_that_answers_with_html_is_not_recorded_as_empty(
+    tmp_path: Path, status: int
+) -> None:
+    cfg = _settings(tmp_path)
+    transport = _Transport(lambda r: httpx.Response(status, html="<html>Busy</html>"))
+    day = date(2026, 9, 1)
+    cfg = replace(cfg, crawl_start_date=day.isoformat())
+    assert run_crawl(settings=cfg, client=_client(transport, cfg), today=day) == 0
+    conn = sqlite3.connect(cfg.index_db_path)
+    recorded = conn.execute("SELECT COUNT(*) FROM crawl_state").fetchone()[0]
+    conn.close()
+    assert recorded == 0
 
 
 def test_every_request_starts_at_least_a_second_after_the_last(

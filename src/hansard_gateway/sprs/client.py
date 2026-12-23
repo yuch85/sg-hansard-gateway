@@ -260,9 +260,18 @@ class SprsClient:
                     pool=self._settings.connect_timeout_s,
                 ),
             )
-            if response.status_code == _settings.http_internal_error:
-                return response.text, response.status_code
-            return response.json(), response.status_code
+            status = response.status_code
+            if status == _settings.http_internal_error:
+                return response.text, status
+            try:
+                return response.json(), status
+            except ValueError as exc:
+                # An HTML error page. Only a transient status is kept: a
+                # proxy's 404 must not read as "no such report".
+                raise UpstreamError(
+                    status=status if status in _RETRYABLE_STATUSES else None,
+                    detail=f"non-JSON body (HTTP {status})",
+                ) from exc
         except httpx.TransportError as exc:
             raise UpstreamError(status=None, detail=f"transport: {exc}") from exc
         finally:
