@@ -185,12 +185,12 @@ def test_422_bad_format(client_with_index: TestClient) -> None:
 
 
 def test_nav_json_shape(client_with_index: TestClient) -> None:
-    """?format=json: {prefix, total, terms, children} with absolute,
+    """?format=json: {prefix, total, terms, children, words} with absolute,
     token-bearing URLs."""
     resp = client_with_index.get(f"/a/{TEST_TOKEN}/nav/he?format=json")
     assert resp.status_code == 200
     data = json.loads(resp.text)
-    assert set(data) == {"prefix", "total", "terms", "children"}
+    assert set(data) == {"prefix", "total", "terms", "children", "words"}
     assert data["prefix"] == "he"
     assert data["total"] == len(data["terms"])
     for term in data["terms"]:

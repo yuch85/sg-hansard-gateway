@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Singapore Hansard Gateway — {{ word }}{% endblock %}
+{% block content %}
+  <h1>Topics with the word “{{ word }}”</h1>
+  <p>
+    {{ total }} topic{% if total != 1 %}s{% endif %}{% if total > terms|length %},
+    the {{ terms|length }} listed below (Bills first, then the most frequent){% endif %}.
+    To search the text of every report instead,
+    <a href="{{ search_url }}">search for “{{ word }}”</a>
+    <span class="u">{{ search_url }}</span>.
+  </p>
+
+  <h2>Topics</h2>
+  {% include "_terms.html" %}
+
+  <h2>Navigation</h2>
+  <ul>
+    <li>
+      <a href="{{ up_url }}">Topics starting with “{{ word[:5] }}”</a>
+      <span class="u">{{ up_url }}</span>
+    </li>
+    <li>
+      <a href="{{ launcher_url }}">Back to the launcher</a>
+      <span class="u">{{ launcher_url }}</span>
+    </li>
+  </ul>
+
+  <h2>Formats</h2>
+  <ul>
+    <li>
+      <a href="{{ json_url }}">This page as JSON</a>
+      <span class="u">{{ json_url }}</span>
+    </li>
+    <li>
+      <a href="{{ text_url }}">This page as text</a>
+      <span class="u">{{ text_url }}</span>
+    </li>
+  </ul>
+{% endblock %}

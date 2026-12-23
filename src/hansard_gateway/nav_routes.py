@@ -13,6 +13,7 @@ header split; content routes keep no-store). The facet routes live in
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -23,14 +24,17 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from hansard_gateway import error_responses, render
 from hansard_gateway.auth import AuthContext, require_capability_token
 from hansard_gateway.render.recovery_links import corrected_form_for_422
+from hansard_gateway.concepts import CONCEPTS
 from hansard_gateway.config import Settings, settings
 from hansard_gateway.index.loader import IndexService
 from hansard_gateway.render.urls import (
     abs_bill_url,
+    abs_concepts_url,
     abs_format_sibling,
     abs_launcher_url,
     abs_nav_url,
     abs_search_url,
+    abs_word_url,
 )
 
 #: Allowed ``format`` query values (spec §12); HTML is the default.
@@ -38,6 +42,9 @@ _FORMATS: frozenset[str] = frozenset({"html", "json", "text"})
 
 #: A ladder prefix: 1..5 chars of [a-z0-9] (spec §4.2).
 _PREFIX_RE = re.compile(r"^[a-z0-9]{1,5}$")
+
+#: A whole word as the ladder indexes it: normalised, so lower-case and digits.
+_WORD_RE = re.compile(r"^[a-z0-9]{1,64}$")
 
 #: A prefix that is valid shape but longer than the ladder depth — the 422
 #: page links to its 5-char truncation (spec §6.3).
@@ -57,8 +64,10 @@ class _NavPage:
     links are token-bearing; query results are already cached by the index)."""
 
     prefix: str
+    total: int
     terms: list[tuple]
     children: list[tuple]
+    words: list[tuple[str, int]]
     truncated: bool
 
 
@@ -86,21 +95,36 @@ def _bad_request(
     )
 
 
+def _bills_first(terms: list[tuple]) -> list[tuple]:
+    """A word page's topics, capped: Bills first, since each has a page of its
+    own and a word is where a reader narrows to one, then the most frequent."""
+    ranked = sorted(terms, key=lambda t: t[1] != "bill")
+    return ranked[: settings.ladder_truncate_at]
+
+
 def _assemble_nav(
     prefix: str, *, index: IndexService
 ) -> _NavPage:
-    """Block A + B data for one ladder prefix, applying the cap rules:
-    depth-5 renders ALL terms; otherwise cap 300 / truncate at 200."""
+    """One ladder page: at most ``ladder_term_cap`` topics, the narrower links
+    and the whole words. At depth 5 the whole words under the prefix replace
+    the children; above it the prefix itself is linked when it is a word."""
     terms = index.terms_for_prefix(prefix)
+    words = index.word_index()
     depth_max = len(prefix) >= settings.ladder_depth
-    # Block B is omitted at max depth (spec §4.2) — no children to show.
+    if depth_max:
+        found = [w for w in words if w.startswith(prefix)]
+    else:
+        found = [prefix] if prefix in words else []
     children = [] if depth_max else index.children_for_prefix(prefix)
-    truncated = (not depth_max) and len(terms) > settings.ladder_term_cap
+    total = len(terms)
+    truncated = total > settings.ladder_term_cap
     if truncated:
         terms = terms[: settings.ladder_truncate_at]
+    counted = sorted(((w, len(words[w])) for w in found),
+                     key=lambda x: (-x[1], x[0]))
     return _NavPage(
-        prefix=prefix, terms=list(terms),
-        children=list(children), truncated=truncated,
+        prefix=prefix, total=total, terms=list(terms),
+        children=list(children), words=counted, truncated=truncated,
     )
 
 
@@ -113,11 +137,9 @@ def _nav_json(page: _NavPage, *, token: str,
               bill_slug: Callable[[str], Optional[str]]) -> str:
     """?format=json: {prefix, total, terms, children} — every *_url absolute
     and token-bearing (spec §4.2)."""
-    import json
-
     data = {
         "prefix": page.prefix,
-        "total": len(page.terms),
+        "total": page.total,
         "terms": [
             {
                 "surface": t[0],
@@ -136,6 +158,11 @@ def _nav_json(page: _NavPage, *, token: str,
             }
             for c in page.children
         ],
+        "words": [
+            {"word": w, "n_terms": n,
+             "url": abs_word_url(token=token, word=w)}
+            for w, n in page.words
+        ],
     }
     return json.dumps(data, indent=2)
 
@@ -145,7 +172,8 @@ def _nav_text(page: _NavPage, *, token: str,
     """?format=text: a plain-text listing (prefix, total, one line per term
     and child) with the finished URLs printed (R2 applies to HTML; text
     carries the same data)."""
-    lines = [f"Prefix: {page.prefix}", f"Terms: {len(page.terms)}", ""]
+    lines = [f"Prefix: {page.prefix}", f"Terms: {page.total}",
+             f"Showing: {len(page.terms)}", ""]
     for surface, kind, doc_count, _f, _l in page.terms:
         lines.append(f"- {surface} ({doc_count} reports)")
         lines.append(f"  url: {abs_search_url(token=token, query=surface)}")
@@ -156,6 +184,9 @@ def _nav_text(page: _NavPage, *, token: str,
     for child, n_terms, _gc, _gc_n in page.children:
         lines.append(f"- {child} — {n_terms} topics")
         lines.append(f"  url: {abs_nav_url(token=token, prefix=child)}")
+    for word, n_terms in page.words:
+        lines.append(f"- word {word} — {n_terms} topics")
+        lines.append(f"  url: {abs_word_url(token=token, word=word)}")
     return "\n".join(lines)
 
 
@@ -246,6 +277,97 @@ def register_nav_routes(
             headers=_INDEX_HEADERS,
         )
 
+    @protected.get("/word/{word}")
+    async def word_page(
+        word: str,
+        format: str = "html",
+        ctx: AuthContext = Depends(require_capability_token),
+    ) -> Response:
+        """The topics that hold one whole word, most frequent first."""
+        if not _validate_format(format):
+            return _bad_request(fmt="html", token=ctx.token)
+        found = index.word_index().get(word) if _WORD_RE.match(word) else None
+        if not found:
+            return error_responses.build_error_response(
+                status=settings.http_not_found,
+                code=error_responses.CODE_NOT_FOUND,
+                fmt=format, token=ctx.token,
+                correction_url=abs_launcher_url(token=ctx.token),
+                detail=f"No topic contains the word “{word}”. Use the launcher.",
+            )
+        shown = _bills_first(found)
+        bill_slug = index.catalogue.bill_slug
+        if format == "json":
+            return Response(
+                content=_word_json(word, len(found), shown, ctx.token, bill_slug),
+                media_type="application/json", headers=_INDEX_HEADERS,
+            )
+        if format == "text":
+            return PlainTextResponse(
+                _word_text(word, len(found), shown, ctx.token, bill_slug),
+                headers=_INDEX_HEADERS,
+            )
+        return HTMLResponse(
+            render.render_word(word=word, total=len(found), terms=shown,
+                               token=ctx.token, bill_slug=bill_slug),
+            headers=_INDEX_HEADERS,
+        )
+
+    @protected.get("/concepts")
+    async def concepts_page(
+        format: str = "html",
+        ctx: AuthContext = Depends(require_capability_token),
+    ) -> Response:
+        """The curated legal concepts, each a search link."""
+        if not _validate_format(format):
+            return _bad_request(fmt="html", token=ctx.token)
+        if format == "json":
+            return Response(
+                content=json.dumps({"concepts": [
+                    {"heading": c.heading,
+                     "url": abs_search_url(token=ctx.token, query=c.query)}
+                    for c in CONCEPTS]}, indent=2),
+                media_type="application/json", headers=_INDEX_HEADERS,
+            )
+        if format == "text":
+            lines = ["Legal concepts", ""]
+            for c in CONCEPTS:
+                lines.append(f"- {c.heading}")
+                lines.append(
+                    f"  url: {abs_search_url(token=ctx.token, query=c.query)}")
+            return PlainTextResponse("\n".join(lines), headers=_INDEX_HEADERS)
+        return HTMLResponse(
+            render.render_concepts(concepts=CONCEPTS, token=ctx.token),
+            headers=_INDEX_HEADERS,
+        )
+
+
+def _word_json(word: str, total: int, terms: list, token: str,
+               bill_slug: Callable[[str], Optional[str]]) -> str:
+    return json.dumps({
+        "word": word,
+        "total": total,
+        "search_url": abs_search_url(token=token, query=word),
+        "terms": [
+            {"surface": t[0], "kind": t[1], "doc_count": t[2],
+             "search_url": abs_search_url(token=token, query=t[0]),
+             **_bill_url(token, bill_slug(t[0]) if t[1] == "bill" else None)}
+            for t in terms
+        ],
+    }, indent=2)
+
+
+def _word_text(word: str, total: int, terms: list, token: str,
+               bill_slug: Callable[[str], Optional[str]]) -> str:
+    lines = [f"Word: {word}", f"Terms: {total}", f"Showing: {len(terms)}",
+             f"Full-text search: {abs_search_url(token=token, query=word)}", ""]
+    for surface, kind, doc_count, _f, _l in terms:
+        lines.append(f"- {surface} ({doc_count} reports)")
+        lines.append(f"  url: {abs_search_url(token=token, query=surface)}")
+        if kind == "bill" and (slug := bill_slug(surface)):
+            lines.append(f"  bill: {abs_bill_url(token=token, slug=slug)}")
+    return "\n".join(lines)
+
 
 def _launcher_json(
     token: str,
@@ -256,8 +378,6 @@ def _launcher_json(
     bill_slug: Callable[[str], Optional[str]],
 ) -> Response:
     """The launcher as ?format=json (R9 sibling data, spec §4.1)."""
-    import json
-
     from hansard_gateway.render.urls import abs_date_url
 
     data = {
@@ -279,8 +399,8 @@ def _launcher_json(
         ],
         "facets": {
             "years": render.abs_years_url(token=token),
-            "members": render.abs_members_url(token=token),
             "bills": render.abs_bills_url(token=token),
+            "concepts": abs_concepts_url(token=token),
         },
     }
     return Response(
@@ -316,7 +436,7 @@ def _launcher_text(
     lines.append("")
     lines.append(
         f"Facets: years {render.abs_years_url(token=token)} "
-        f"members {render.abs_members_url(token=token)} "
-        f"bills {render.abs_bills_url(token=token)}"
+        f"bills {render.abs_bills_url(token=token)} "
+        f"concepts {abs_concepts_url(token=token)}"
     )
     return PlainTextResponse("\n".join(lines), headers=_INDEX_HEADERS)

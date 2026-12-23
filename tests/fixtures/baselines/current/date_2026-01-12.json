@@ -3,7 +3,6 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/date/2025-01-08",
     "https://hansard.example.org/a/hg_…/year/2026",
@@ -33,14 +32,12 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "anchor_texts": [
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills",
     "Sitting of 2025-01-08",
     "All sittings of 2026",
@@ -70,14 +67,12 @@
     "Home",
     "Find a topic A-Z",
     "Years",
-    "Members",
     "Bills"
   ],
   "u_texts": [
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
     "https://hansard.example.org/a/hg_…/date/2025-01-08",
     "https://hansard.example.org/a/hg_…/year/2026",
@@ -107,190 +102,179 @@
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/",
     "https://hansard.example.org/a/hg_…/years",
-    "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills"
   ],
   "correspondence": [
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 31
+      "u_index": 30
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 31
+      "u_index": 30
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 32
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 33
+      "u_index": 31
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 34
+      "u_index": 32
     },
     {
       "href": "https://hansard.example.org/a/hg_…/date/2025-01-08",
       "u_twin": true,
-      "u_index": 5
+      "u_index": 4
     },
     {
       "href": "https://hansard.example.org/a/hg_…/year/2026",
       "u_twin": true,
-      "u_index": 6
+      "u_index": 5
     },
     {
       "href": "https://hansard.example.org/a/hg_…/date/2026-01-12?format=json",
       "u_twin": true,
-      "u_index": 7
+      "u_index": 6
     },
     {
       "href": "https://hansard.example.org/a/hg_…/date/2026-01-12?format=text",
       "u_twin": true,
-      "u_index": 8
+      "u_index": 7
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/003_20041019_S0002",
       "u_twin": true,
-      "u_index": 9
+      "u_index": 8
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/026_20041019_S0004_T0016",
       "u_twin": true,
-      "u_index": 10
+      "u_index": 9
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/038_20041019_S0004_T0004",
       "u_twin": true,
-      "u_index": 11
+      "u_index": 10
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/007_20041019_S0006_T0003",
       "u_twin": true,
-      "u_index": 12
+      "u_index": 11
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/037_20041019_S0004_T0023",
       "u_twin": true,
-      "u_index": 13
+      "u_index": 12
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/045_20041019_S0007_T0005",
       "u_twin": true,
-      "u_index": 14
+      "u_index": 13
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/050_20041019_S0009_T0006",
       "u_twin": true,
-      "u_index": 15
+      "u_index": 14
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/021_20041019_S0004_T0018",
       "u_twin": true,
-      "u_index": 16
+      "u_index": 15
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/036_20041019_S0004_T0012",
       "u_twin": true,
-      "u_index": 17
+      "u_index": 16
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/010_20041019_S0006_T0006",
       "u_twin": true,
-      "u_index": 18
+      "u_index": 17
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/043_20041019_S0007_T0002",
       "u_twin": true,
-      "u_index": 19
+      "u_index": 18
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/047_20041019_S0009_T0003",
       "u_twin": true,
-      "u_index": 20
+      "u_index": 19
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/044_20041019_S0007_T0001",
       "u_twin": true,
-      "u_index": 21
+      "u_index": 20
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/023_20041019_S0004_T0019",
       "u_twin": true,
-      "u_index": 22
+      "u_index": 21
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/014_20041019_S0004_T0022",
       "u_twin": true,
-      "u_index": 23
+      "u_index": 22
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/028_20041019_S0004_T0024",
       "u_twin": true,
-      "u_index": 24
+      "u_index": 23
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/008_20041019_S0006_T0002",
       "u_twin": true,
-      "u_index": 25
+      "u_index": 24
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/033_20041019_S0004_T0021",
       "u_twin": true,
-      "u_index": 26
+      "u_index": 25
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/041_20041019_S0007_T0004",
       "u_twin": true,
-      "u_index": 27
+      "u_index": 26
     },
     {
       "href": "https://hansard.example.org/a/hg_…/report/046_20041019_S0009_T0005",
       "u_twin": true,
-      "u_index": 28
+      "u_index": 27
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 31
+      "u_index": 30
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 31
+      "u_index": 30
     },
     {
       "href": "https://hansard.example.org/a/hg_…/",
       "u_twin": true,
-      "u_index": 31
+      "u_index": 30
     },
     {
       "href": "https://hansard.example.org/a/hg_…/years",
       "u_twin": true,
-      "u_index": 32
-    },
-    {
-      "href": "https://hansard.example.org/a/hg_…/members",
-      "u_twin": true,
-      "u_index": 33
+      "u_index": 31
     },
     {
       "href": "https://hansard.example.org/a/hg_…/bills",
       "u_twin": true,
-      "u_index": 34
+      "u_index": 32
     }
   ],
   "counts": {
-    "total_anchors": 35,
-    "absolute_anchors": 35,
-    "u_spans": 35
+    "total_anchors": 33,
+    "absolute_anchors": 33,
+    "u_spans": 33
   },
   "nav_strip": 2,
   "format_links": {
@@ -301,5 +285,5 @@
       "https://hansard.example.org/a/hg_…/date/2026-01-12?format=text"
     ]
   },
-  "byte_size": 19493
+  "byte_size": 19099
 }

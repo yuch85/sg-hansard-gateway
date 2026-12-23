@@ -1,0 +1,9 @@
+<ul class="term-columns">
+  {% for t in terms %}
+  <li>
+    <a href="{{ term_url(t.surface, t.kind) }}">{{ t.surface }}</a>
+    <span class="u">{{ term_url(t.surface, t.kind) }}</span>
+    — {% if t.kind != 'topic' %}{{ t.kind }}, {% endif %}{{ t.doc_count }} report{% if t.doc_count != 1 %}s{% endif %}{% if t.first_date %}, {{ t.first_date[:4] }}{% if t.last_date[:4] != t.first_date[:4] %}–{{ t.last_date[:4] }}{% endif %}{% endif %}
+  </li>
+  {% endfor %}
+</ul>

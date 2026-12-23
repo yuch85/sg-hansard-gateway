@@ -9,6 +9,32 @@
     distinctive word in it under "Find a topic by word".
   </p>
 
+  <h2>Browse</h2>
+  <ul class="card-grid">
+    <li>
+      <a href="{{ bills_url }}">Bills A-Z</a>
+      <span class="u">{{ bills_url }}</span>
+    </li>
+    <li>
+      <a href="{{ years_url }}">Browse by year</a>
+      <span class="u">{{ years_url }}</span>
+    </li>
+    <li>
+      <a href="{{ concepts_url }}">Legal concepts</a>
+      <span class="u">{{ concepts_url }}</span>
+    </li>
+  </ul>
+
+  <h2>Recent sittings</h2>
+  <ul class="card-grid">
+    {% for day in recent_sittings %}
+    <li>
+      <a href="{{ date_url(day) }}">{{ day }}</a>
+      <span class="u">{{ date_url(day) }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+
   <h2>Find a topic by word</h2>
   <ul class="letter-grid">
     {% for c in alphabet %}
@@ -27,32 +53,6 @@
       <span class="u">{{ term_url(surface, kind) }}</span> — {{ doc_count }} reports
     </li>
     {% endfor %}
-  </ul>
-
-  <h2>Recent sittings</h2>
-  <ul class="card-grid">
-    {% for day in recent_sittings %}
-    <li>
-      <a href="{{ date_url(day) }}">{{ day }}</a>
-      <span class="u">{{ date_url(day) }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-
-  <h2>Browse</h2>
-  <ul class="card-grid">
-    <li>
-      <a href="{{ years_url }}">Browse by year</a>
-      <span class="u">{{ years_url }}</span>
-    </li>
-    <li>
-      <a href="{{ members_url }}">Browse by member</a>
-      <span class="u">{{ members_url }}</span>
-    </li>
-    <li>
-      <a href="{{ bills_url }}">Bills A-Z</a>
-      <span class="u">{{ bills_url }}</span>
-    </li>
   </ul>
 
   <h2>Formats</h2>

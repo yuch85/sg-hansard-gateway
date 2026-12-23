@@ -1,5 +1,6 @@
 Prefix: h
 Terms: 4
+Showing: 4
 
 - Health Information (2 reports)
   url: https://hansard.example.org/a/hg_testvalidtoken0123456789abcdef/search?q=Health%20Information

@@ -83,6 +83,16 @@ def abs_nav_url(*, token: str, prefix: str = "") -> str:
     return f"{_base()}/a/{token}/nav"
 
 
+def abs_word_url(*, token: str, word: str) -> str:
+    """Absolute, token-bearing URL for the topics that hold one whole word."""
+    return f"{_base()}/a/{token}/word/{quote(word, safe='')}"
+
+
+def abs_concepts_url(*, token: str) -> str:
+    """Absolute, token-bearing URL for the legal concepts list."""
+    return f"{_base()}/a/{token}/concepts"
+
+
 def abs_years_url(*, token: str) -> str:
     """Absolute, token-bearing URL for the /years facet (spec §4.3)."""
     return f"{_base()}/a/{token}/years"

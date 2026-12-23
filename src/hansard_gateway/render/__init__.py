@@ -49,8 +49,10 @@ from hansard_gateway.render.urls import (  # noqa: F401
 from hansard_gateway.render.pages import (  # noqa: F401
     render_bill,
     render_facet,
+    render_concepts,
     render_launcher,
     render_nav,
+    render_word,
 )
 
 #: Directory holding the Jinja2 templates (sibling of this package file).
@@ -89,7 +91,7 @@ def _byline_parts(report: HansardReport, date_long: str) -> str:
 
 
 def _nav_context(token: Optional[str]) -> dict[str, Any]:
-    """Global-nav-bar context (spec §5.1): five absolute token-bearing links.
+    """Global-nav-bar context (spec §5.1): four absolute token-bearing links.
 
     Empty for a tokenless page (the invalid-token 404 branch) — the include is
     additionally gated on ``token`` in base.html, so nothing leaks into the
@@ -105,7 +107,6 @@ def _nav_context(token: Optional[str]) -> dict[str, Any]:
         # the old target 404'd.
         "nav_index_url": abs_launcher_url(token=token),
         "nav_years_url": abs_years_url(token=token),
-        "nav_members_url": abs_members_url(token=token),
         "nav_bills_url": abs_bills_url(token=token),
     }
 

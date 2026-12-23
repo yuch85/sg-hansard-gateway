@@ -172,10 +172,12 @@ def test_machine_surface_matches_baseline(
         # from the u_spans delta (NOT the raw SPRS href count — the footer
         # + dl provenance also carry the SPRS URL, so the raw count is
         # N + 2 for a report with the pre-existing provenance block).
-        n_sprs = surface["counts"]["u_spans"] - baseline["counts"]["u_spans"]
+        # The Members link left the nav bar after wave0 (top and bottom).
+        dropped = 2
+        n_sprs = surface["counts"]["u_spans"] - baseline["counts"]["u_spans"] + dropped
         # absolute_anchors: SPRS hrefs are external — not counted as token
         # links; the TOC adds in-page fragment anchors only.
-        assert surface["counts"]["absolute_anchors"] == baseline["counts"]["absolute_anchors"], (
+        assert surface["counts"]["absolute_anchors"] == baseline["counts"]["absolute_anchors"] - dropped, (
             f"report: absolute_anchors changed from wave0 "
             f"({baseline['counts']['absolute_anchors']} -> "
             f"{surface['counts']['absolute_anchors']}) — the TOC must not "
@@ -183,14 +185,14 @@ def test_machine_surface_matches_baseline(
         )
         # u_spans: wave0 + N SPRS .u twins (one per speech)
         assert surface["counts"]["u_spans"] == (
-            baseline["counts"]["u_spans"] + n_sprs
+            baseline["counts"]["u_spans"] - dropped + n_sprs
         ), (
             f"report: u_spans {surface['counts']['u_spans']} != wave0 "
             f"{baseline['counts']['u_spans']} + E-SPRS {n_sprs}"
         )
         # total_anchors = wave0 total + N TOC hrefs + N SPRS hrefs
         assert surface["counts"]["total_anchors"] == (
-            baseline["counts"]["total_anchors"] + len(toc_hrefs) + n_sprs
+            baseline["counts"]["total_anchors"] - dropped + len(toc_hrefs) + n_sprs
         ), (
             f"report: total_anchors {surface['counts']['total_anchors']} != "
             f"wave0 {baseline['counts']['total_anchors']} + TOC "

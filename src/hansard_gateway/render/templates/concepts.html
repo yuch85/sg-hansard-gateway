@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Singapore Hansard Gateway — Legal concepts{% endblock %}
+{% block content %}
+  <h1>Legal concepts</h1>
+  <p>Each link searches the reports for the concept. The best debate is listed first.</p>
+  <ul>
+    {% for c in concepts %}
+    <li>
+      <a href="{{ c.url }}">{{ c.heading }}</a>
+      <span class="u">{{ c.url }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p>
+    <a href="{{ launcher_url }}">Back to the launcher</a>
+    <span class="u">{{ launcher_url }}</span>
+  </p>
+{% endblock %}
