@@ -173,6 +173,7 @@ def atomic_swap(*, live: Path, settings: Optional[Settings] = None) -> str:
 #: live index written by older code may lack some; those read as null.
 _CARRY_COLUMNS = (
     "report_id", "link_id", "sitting_date", "title", "report_type", "speaker",
+    "stage",
 )
 
 

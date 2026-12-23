@@ -13,6 +13,7 @@ import sqlite3
 from typing import Optional
 
 from hansard_gateway.index.catalogue import IndexedReport
+from hansard_gateway.index.stage import stage_of
 
 #: The 36 single-char "letters" for the launcher's Find-a-topic block
 #: (spec §4.1): a-z and 0-9.
@@ -152,15 +153,16 @@ def reports_for_sitting(
 
 def sitting_reports(
     conn: sqlite3.Connection, day: str, min_crawl_lag_days: int
-) -> list[tuple[str, str, str, Optional[str], Optional[str]]]:
-    """(report_id, link_id, title, report_type, speaker) for one sitting, in
+) -> list[tuple[str, str, str, Optional[str], Optional[str], Optional[str]]]:
+    """(report_id, link_id, title, report_type, speaker, stage) for one sitting, in
     SPRS order (the crawl's insertion order).
 
     Empty unless the sitting was last crawled at least ``min_crawl_lag_days``
     after it sat: SPRS may still have been adding reports to an earlier crawl.
     """
     cur = conn.execute(
-        "SELECT r.report_id, r.link_id, r.title, r.report_type, r.speaker "
+        "SELECT r.report_id, r.link_id, r.title, r.report_type, r.speaker, "
+        f"{_stage_column(conn, 'r.')} "
         "FROM report r JOIN crawl_state s USING (sitting_date) "
         "WHERE sitting_date = ? "
         "AND julianday(s.crawled_at) - julianday(sitting_date) >= ? "
@@ -229,10 +231,21 @@ def members_letter(conn: sqlite3.Connection, letter: str) -> list[tuple[str, int
     return [(row[0], row[1]) for row in cur.fetchall()]
 
 
+def _stage_column(conn: sqlite3.Connection, alias: str = "") -> str:
+    """The stage column, or NULL for an index written before it existed."""
+    has = any(r[1] == "stage" for r in conn.execute("PRAGMA table_info(report)"))
+    return f"{alias}stage" if has else "NULL"
+
+
 def indexed_reports(conn: sqlite3.Connection) -> list[IndexedReport]:
     """Every report row with a real date, for the in-memory catalogue."""
     cur = conn.execute(
-        "SELECT report_id, link_id, sitting_date, title, report_type "
+        "SELECT report_id, link_id, sitting_date, title, report_type, "
+        f"{_stage_column(conn)} "
         "FROM report WHERE date(sitting_date) = sitting_date ORDER BY rowid"
     )
-    return [IndexedReport(*row) for row in cur.fetchall()]
+    return [
+        IndexedReport(*row[:5], row[5] or stage_of(
+            report_type=row[4], sitting_date=row[2], text=None))
+        for row in cur.fetchall()
+    ]
