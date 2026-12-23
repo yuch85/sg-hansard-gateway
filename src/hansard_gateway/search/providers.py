@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import date
 from typing import Optional
 
@@ -163,7 +164,12 @@ async def sitting_toc(
     hits = await sweep_sitting(gate=gate, ctx=ctx, sitting=sitting)
     if hits is None:
         return settled or None, False
-    return hits, True
+    catalogue = index.catalogue
+    return [
+        replace(h, stage=known.stage)
+        if h.stage is None and (known := catalogue.get(h.link_id)) else h
+        for h in hits
+    ], True
 
 
 async def sweep_sitting(

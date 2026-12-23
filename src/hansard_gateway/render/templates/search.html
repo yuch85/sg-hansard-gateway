@@ -48,6 +48,10 @@
       <dt>Section</dt>
       <dd>{{ hit.report_type }}</dd>
       {% endif %}
+      {% if reading(hit) %}
+      <dt>Reading</dt>
+      <dd>{{ reading(hit) }}</dd>
+      {% endif %}
       {% if hit.speaker %}
       <dt>Speaker</dt>
       <dd>{{ hit.speaker }}</dd>
