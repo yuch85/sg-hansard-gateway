@@ -4,6 +4,7 @@ client reads them: from the HTML, through the routes."""
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 from datetime import date, timedelta
@@ -13,6 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
+import respx
 from fastapi.testclient import TestClient
 
 from hansard_gateway.auth import TEST_TOKEN, TokenStore
@@ -239,3 +241,40 @@ def test_every_ladder_and_launcher_bill_term_opens_a_page_or_a_search(make_clien
             assert "/search?q=" in term["search_url"]
             searched += 1
     assert opened and searched
+
+
+def _report_page(client: TestClient, link_id: str) -> str:
+    topic = json.loads(
+        (Path(__file__).parent / "fixtures" / "topic_20041019_saf.json").read_text())
+    with respx.mock(base_url="https://sprs.parl.gov.sg/search") as mock:
+        mock.post("/getHansardTopic").respond(json=topic)
+        response = _get(client, f"/report/{link_id}")
+    assert response.status_code == 200
+    return response.text
+
+
+def test_the_pofma_reports_link_to_one_another_across_the_two_sittings(make_client) -> None:
+    client = make_client([
+        _row("bill-intro-363", "2019-04-01", POFMA, "bill-intro"),
+        _row("bill-364", "2019-05-07", POFMA), _row("bill-365", "2019-05-07", POFMA),
+        _row("bill-366", "2019-05-08", POFMA), _row("bill-367", "2019-05-08", POFMA),
+    ])
+    pages = {i: _report_page(client, f"bill-{i}") for i in (364, 365, 366, 367)}
+    assert "Report 1 of 4 in this debate" in pages[364]
+    assert "Report 3 of 4 in this debate" in pages[366]
+    assert "Report 4 of 4 in this debate" in pages[367]
+    around = {i: [p for p in _paths(pages[i]) if p.startswith("/report/bill-36")]
+              for i in pages}
+    assert "/report/bill-365" in around[364] and "/report/bill-364" not in around[364]
+    assert "/report/bill-364" in around[365] and "/report/bill-366" in around[365]
+    assert "/report/bill-366" in around[367] and "/report/bill-368" not in around[367]
+
+
+def test_a_report_outside_any_debate_shows_no_debate_line(make_client) -> None:
+    client = make_client([
+        _row("bill-intro-363", "2019-04-01", POFMA, "bill-intro"),
+        _row("bill-364", "2019-05-07", POFMA),
+        _row("bill-900", "2019-09-01", "Gap Bill"), _row("bill-901", "2019-09-09", "Gap Bill"),
+    ])
+    for link_id in ("bill-intro-363", "bill-364", "bill-900", "bill-not-in-the-index"):
+        assert "in this debate" not in _report_page(client, link_id), link_id

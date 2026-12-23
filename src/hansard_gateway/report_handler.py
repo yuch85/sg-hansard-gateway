@@ -181,6 +181,7 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
             day_iso=cached.date.isoformat(),
             reports_in_sitting=index.reports_for_sitting(cached.date.isoformat()),
             terms=index.terms_by_norm(),
+            debate=index.catalogue.debate_of(report_id),
         )
         return HTMLResponse(
             render.render_report(
