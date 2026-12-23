@@ -45,6 +45,7 @@ def stage_of(*, report_type: Optional[str], sitting_date: str,
         return "second_reading"
     if text is None:
         return None
+    text = " ".join(text.split())
     found = sorted((m.start(), stage) for stage, pattern in _MARKERS
                    if (m := pattern.search(text)))
     if not found:
