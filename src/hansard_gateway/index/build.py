@@ -22,6 +22,7 @@ from typing import Any, Optional
 from hansard_gateway.config import Settings, settings as _settings
 from hansard_gateway.index.extract import STOPWORDS, extract_terms
 from hansard_gateway.index.schema import BUILD_ID_KEY, init_db
+from hansard_gateway.index.stage import stage_of
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ _REPORT_COLUMNS = (
     "report_type",
     "speaker",
     "crawled_at",
+    "stage",
 )
 
 #: Row keys the builder reads from a report-shaped dict.
@@ -44,6 +46,7 @@ _ROW_TITLE = "title"
 _ROW_TYPE = "report_type"
 _ROW_SPEAKER = "speaker"
 _ROW_CRAWLED_AT = "crawled_at"
+_ROW_STAGE = "stage"
 
 #: UTC timestamp format for build_id and crawled_at.
 _STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -73,6 +76,9 @@ def _report_values(row: dict[str, Any], *, crawled_at: str) -> tuple[Any, ...]:
         row.get(_ROW_TYPE),
         row.get(_ROW_SPEAKER),
         crawled_at,
+        row.get(_ROW_STAGE) or stage_of(
+            report_type=row.get(_ROW_TYPE),
+            sitting_date=str(row.get(_ROW_SEEN) or ""), text=None),
     )
 
 

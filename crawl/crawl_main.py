@@ -31,6 +31,7 @@ from crawl.crawl_client import CrawlClient, CrawlTransientError
 from crawl import crawl_db
 from crawl.crawl_db import atomic_swap, build_staging_index, staging_path
 from hansard_gateway.config import Settings, settings as _settings
+from hansard_gateway.index.stage import is_old_bill, stage_of
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,30 @@ def _is_due(
     return (now - crawled).days >= interval
 
 
+#: Days before a sitting that was due only for its missing stages is tried again.
+_STAGE_RETRY_DAYS = 7
+
+
+def _unstaged_dates(rows: list[dict], attempts: dict[str, str]) -> dict[str, Optional[str]]:
+    """Sittings that hold an old Bill report whose stage was never recorded,
+    with when their refetch last failed."""
+    return {
+        r["sitting_date"]: attempts.get(r["sitting_date"]) for r in rows
+        if r.get("stage") is None
+        and is_old_bill(r.get("report_type"), r["sitting_date"])
+    }
+
+
+def _stage_retry_due(attempted: Optional[str], *, now: datetime) -> bool:
+    if attempted is None:
+        return True
+    try:
+        tried = datetime.fromisoformat(attempted.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return (now - tried).days >= _STAGE_RETRY_DAYS
+
+
 def _dates_from_state(
     cfg: Settings,
     state: dict[str, tuple[int, str]],
@@ -83,8 +108,10 @@ def _dates_from_state(
     start: date,
     end: date,
     cold: bool,
+    unstaged: dict[str, Optional[str]] = {},
 ) -> list[date]:
-    """Sitting dates to fetch: all of them when cold, else unknown or due."""
+    """Sitting dates to fetch: all of them when cold, else unknown or due. A
+    sitting with unstaged old Bills is due unless it was tried this week."""
     now = datetime.now(timezone.utc)
     days = (start + timedelta(days=n) for n in range((end - start).days + 1))
     return [
@@ -93,6 +120,8 @@ def _dates_from_state(
         if cold
         or (entry := state.get(day.isoformat())) is None
         or _is_due(cfg, entry, sitting_age=(end - day).days, now=now)
+        or (day.isoformat() in unstaged
+            and _stage_retry_due(unstaged[day.isoformat()], now=now))
     ]
 
 
@@ -146,7 +175,11 @@ def _run_crawl_locked(
     start, floor = crawl_db.crawl_window(
         cfg, state, distrusted, cold=cold, end=end, has_rows=bool(old_rows)
     )
-    dates = _dates_from_state(cfg, state, start=start, end=end, cold=cold)
+    unstaged = _unstaged_dates(old_rows, crawl_db.read_stage_attempts(index_db))
+    failed: dict[str, str] = {}
+    dates = _dates_from_state(
+        cfg, state, start=start, end=end, cold=cold, unstaged=unstaged
+    )
     logger.info(
         "crawl run: %d dates to fetch (%s -> %s, cold=%s, floor=%s), %d existing reports",
         len(dates),
@@ -173,6 +206,7 @@ def _run_crawl_locked(
                 extra={"detail": exc.detail, "status": exc.status},
             )
             skipped += 1
+            failed[iso] = _now_iso()
             continue
         if len(fetched) < old_counts[iso]:
             # A smaller answer than what is indexed is not trusted to delete
@@ -184,6 +218,7 @@ def _run_crawl_locked(
                 old_counts[iso],
             )
             skipped += 1
+            failed[iso] = _now_iso()
             continue
         stamped_at = _now_iso()
         updates[iso] = (int(bool(fetched)), stamped_at)
@@ -201,6 +236,13 @@ def _run_crawl_locked(
         # so a floor not re-written here would vanish at the swap. A cold /
         # full-history / distrust run clears it (floor None -> delete).
         crawl_db.write_crawl_floor(staging, floor)
+        # A refused or failed stage refetch is not retried for a week; the
+        # record keeps only sittings that are still unstaged.
+        crawl_db.write_stage_attempts(
+            staging,
+            {d: at for d, at in {**unstaged, **failed}.items()
+             if at and d not in replaced and d in unstaged},
+        )
     except Exception:
         logger.exception(
             "index build failed — live index untouched (%s)", index_db
@@ -236,6 +278,9 @@ def _to_report_row(
         "report_type": row.get("reportType"),
         "speaker": row.get("mpNames"),
         "crawled_at": stamped_at,
+        "stage": stage_of(report_type=row.get("reportType"),
+                          sitting_date=day.isoformat(),
+                          text=row.get("reportContent") or ""),
     }
 
 

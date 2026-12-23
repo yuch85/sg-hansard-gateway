@@ -47,6 +47,10 @@
       <dl>
         <dt>Section</dt>
         <dd>{{ hit.report_type }}</dd>
+        {% if reading(hit) %}
+        <dt>Reading</dt>
+        <dd>{{ reading(hit) }}</dd>
+        {% endif %}
       </dl>
       {% endif %}
     </li>

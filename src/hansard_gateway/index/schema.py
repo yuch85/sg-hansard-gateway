@@ -25,7 +25,8 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
       title        TEXT NOT NULL,
       report_type  TEXT,
       speaker      TEXT,
-      crawled_at   TEXT NOT NULL
+      crawled_at   TEXT NOT NULL,
+      stage        TEXT
     )
     """,
     "CREATE INDEX IF NOT EXISTS report_by_date ON report(sitting_date)",

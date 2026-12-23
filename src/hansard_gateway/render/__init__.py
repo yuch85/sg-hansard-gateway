@@ -270,6 +270,7 @@ def render_search(*, page: SearchPage, token: str, page_note: Optional[str] = No
         "refine": refine or {},
         "home_url": abs_launcher_url(token=token),
         "report_url": lambda link_id: abs_report_url(token=token, link_id=link_id),
+        "reading": hit_reading,
         "self_url": self_url,
         "json_url": abs_format_sibling(url=self_url, fmt="json"),
         "text_url": abs_format_sibling(url=self_url, fmt="text"),
@@ -290,6 +291,7 @@ def render_date(*, hits: list[SearchHit], date_long: str, token: str,
         "toc_nav": toc_nav or {},
         "home_url": abs_launcher_url(token=token),
         "report_url": lambda link_id: abs_report_url(token=token, link_id=link_id),
+        "reading": hit_reading,
         "self_url": self_url,
         "json_url": abs_format_sibling(url=self_url, fmt="json"),
         "text_url": abs_format_sibling(url=self_url, fmt="text"),
@@ -323,6 +325,7 @@ def render_error(*, report_id: str, token: Optional[str],
 # :mod:`.formats` (300-LOC split, Phase 27.1 wave 6); re-exported here so
 # existing ``from hansard_gateway.render import render_*_format`` keeps working.
 from hansard_gateway.render.formats import (  # noqa: F401
+    hit_reading,
     render_date_format,
     render_report_format,
     render_search_format,

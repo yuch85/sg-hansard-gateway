@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import date
 from typing import Optional
 
@@ -22,6 +23,7 @@ from fastapi.responses import PlainTextResponse
 from hansard_gateway import error_responses
 from hansard_gateway.auth import AuthContext
 from hansard_gateway.config import settings
+from hansard_gateway.index.stage import stage_of
 from hansard_gateway.models import SearchHit, SearchPage
 from hansard_gateway.rate_limit import AdmissionResult, RateGate
 from hansard_gateway.render import links
@@ -137,8 +139,11 @@ def _settled_sitting(*, index, sitting: date) -> list[SearchHit]:
     return [
         SearchHit(report_id=report_id, link_id=link_id, date=sitting,
                   title=title or "(untitled)", report_type=report_type,
-                  speaker=speaker, excerpt=None)
-        for report_id, link_id, title, report_type, speaker
+                  speaker=speaker, excerpt=None,
+                  stage=stage or stage_of(report_type=report_type,
+                                          sitting_date=sitting.isoformat(),
+                                          text=None))
+        for report_id, link_id, title, report_type, speaker, stage
         in index.sitting_reports(
             sitting.isoformat(), settings.date_index_min_crawl_lag_days)
     ]
@@ -159,7 +164,12 @@ async def sitting_toc(
     hits = await sweep_sitting(gate=gate, ctx=ctx, sitting=sitting)
     if hits is None:
         return settled or None, False
-    return hits, True
+    catalogue = index.catalogue
+    return [
+        replace(h, stage=known.stage)
+        if h.stage is None and (known := catalogue.get(h.link_id)) else h
+        for h in hits
+    ], True
 
 
 async def sweep_sitting(

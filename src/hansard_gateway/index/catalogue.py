@@ -83,14 +83,22 @@ class BillPage:
     related: tuple[BillEntry, ...]
 
 
-def reading_label(report: IndexedReport) -> str:
-    if report.stage in _STAGE_LABELS:
-        return _STAGE_LABELS[report.stage]
-    if report.report_type == "bill-intro":
+def stage_label(*, report_type: Optional[str], sitting_date: str,
+                stage: Optional[str]) -> Optional[str]:
+    """The reading a report records, or None when it is not known."""
+    if stage in _STAGE_LABELS:
+        return _STAGE_LABELS[stage]
+    if report_type == "bill-intro":
         return "First reading"
-    if report.sitting_date >= _MODERN_FROM:
+    if report_type == "bill" and sitting_date >= _MODERN_FROM:
         return "Second reading"
-    return "Stage not recorded"
+    return None
+
+
+def reading_label(report: IndexedReport) -> str:
+    return stage_label(report_type=report.report_type,
+                       sitting_date=report.sitting_date,
+                       stage=report.stage) or "Stage not recorded"
 
 
 def _is_introduction(report: IndexedReport) -> bool:

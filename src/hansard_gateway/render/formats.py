@@ -11,8 +11,9 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Optional
 
+from hansard_gateway.index.catalogue import stage_label
 from hansard_gateway.models import HansardReport, SearchHit, SearchPage
 from hansard_gateway.sprs.names import display_name
 from hansard_gateway.render.urls import abs_date_url, abs_report_url
@@ -29,6 +30,14 @@ def _json_default(value: Any) -> Any:
     if isinstance(value, (date, datetime)):
         return value.isoformat()
     raise TypeError(f"not JSON-serializable: {type(value)!r}")
+
+
+def hit_reading(hit: SearchHit) -> Optional[str]:
+    """The reading a hit records; None for a report that is not a Bill reading
+    or whose stage the index has not recorded yet."""
+    return stage_label(report_type=hit.report_type,
+                       sitting_date=hit.date.isoformat() if hit.date else "",
+                       stage=hit.stage)
 
 
 def _hit_json(hit: SearchHit, *, token: str) -> dict[str, Any]:
@@ -106,6 +115,8 @@ def render_search_format(*, page: SearchPage, fmt: str, token: str = "") -> str:
             lines.append(f"  date: {hit.date.isoformat()}")
         if hit.report_type:
             lines.append(f"  section: {hit.report_type}")
+        if reading := hit_reading(hit):
+            lines.append(f"  reading: {reading}")
         if hit.speaker:
             lines.append(f"  speaker: {hit.speaker}")
         lines.append("")
@@ -127,4 +138,6 @@ def render_date_format(*, hits: list[SearchHit], date_iso: str, fmt: str, token:
             lines.append(f"  url: {abs_report_url(token=token, link_id=hit.link_id)}")
         else:
             lines.append(f"  link: /report/{hit.link_id}")
+        if reading := hit_reading(hit):
+            lines.append(f"  reading: {reading}")
     return "\n".join(lines)
