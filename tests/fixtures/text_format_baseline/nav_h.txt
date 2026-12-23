@@ -3,6 +3,7 @@ Terms: 4
 
 - Health Information (2 reports)
   url: https://hansard.example.org/a/hg_testvalidtoken0123456789abcdef/search?q=Health%20Information
+  bill: https://hansard.example.org/a/hg_testvalidtoken0123456789abcdef/bill/health-information
 - Health Information Bill (1 reports)
   url: https://hansard.example.org/a/hg_testvalidtoken0123456789abcdef/search?q=Health%20Information%20Bill
 - Health Information Bill (Amendment No. 2) (1 reports)

@@ -39,6 +39,7 @@ from hansard_gateway.logging_setup import (
     run,  # noqa: F401  (uvicorn entrypoint with access_log=False, D-10)
 )
 from hansard_gateway.index.loader import IndexService
+from hansard_gateway.bill_routes import register_bill_routes
 from hansard_gateway.facet_routes import register_facet_routes
 from hansard_gateway.nav_routes import register_nav_routes
 from hansard_gateway.rate_limit import RateGate
@@ -249,6 +250,7 @@ def create_app(
     # quota-exempt, same protected router (token gate at router level).
     register_nav_routes(protected, cfg=cfg, index=index)
     register_facet_routes(protected, index=index)
+    register_bill_routes(protected, index=index)
 
     app.include_router(protected)
 

@@ -47,6 +47,7 @@ from hansard_gateway.render.urls import (  # noqa: F401
 # Navigation page renderers (launcher/nav/facets) live in :mod:`.pages`;
 # re-exported here so existing imports keep working (plan 27.1-02, 300-LOC split).
 from hansard_gateway.render.pages import (  # noqa: F401
+    render_bill,
     render_facet,
     render_launcher,
     render_nav,

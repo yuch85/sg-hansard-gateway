@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 {% block title %}{{ report.title }} — {{ date_long }}{% endblock %}
 {% block content %}
+  {% if report_nav and report_nav.debate %}
+  <p class="debate-nav">
+    Report {{ report_nav.debate.position }} of {{ report_nav.debate.total }} in this debate.
+    {% if report_nav.debate.prev_url %}
+    <a href="{{ report_nav.debate.prev_url }}">{{ report_nav.debate.prev_label }}</a>
+    <span class="u">{{ report_nav.debate.prev_url }}</span>
+    {% endif %}
+    {% if report_nav.debate.next_url %}
+    <a href="{{ report_nav.debate.next_url }}">{{ report_nav.debate.next_label }}</a>
+    <span class="u">{{ report_nav.debate.next_url }}</span>
+    {% endif %}
+  </p>
+  {% endif %}
   {% if toc_entries %}
   <nav class="toc" aria-label="Speaker index">
     <h2>Speaker index</h2>

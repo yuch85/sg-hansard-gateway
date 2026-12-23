@@ -21,10 +21,10 @@
 
   <h2>Common topics</h2>
   <ul class="card-grid">
-    {% for surface, doc_count in common_terms %}
+    {% for surface, doc_count, kind in common_terms %}
     <li>
-      <a href="{{ search_url(surface) }}">{{ surface }}</a>
-      <span class="u">{{ search_url(surface) }}</span> — {{ doc_count }} reports
+      <a href="{{ term_url(surface, kind) }}">{{ surface }}</a>
+      <span class="u">{{ term_url(surface, kind) }}</span> — {{ doc_count }} reports
     </li>
     {% endfor %}
   </ul>

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Singapore Hansard Gateway — {{ title }}{% endblock %}
+{% macro rows(items) %}
+    {% for r in items %}
+    <li>
+      <a href="{{ r.url }}">{{ r.title }}</a>
+      <span class="u">{{ r.url }}</span>
+      — {{ r.date }}, {{ r.reading }}, report <code>{{ r.id }}</code>
+    </li>
+    {% endfor %}
+{% endmacro %}
+{% block content %}
+  <h1>{{ title }}</h1>
+  <p>
+    {{ total }} report{% if total != 1 %}s{% endif %} of this Bill.
+    {% if debated %}The debate is usually in the second reading; a first reading
+    only introduces the Bill.{% else %}Only a first reading is on record: the
+    Bill was introduced here and not yet debated.{% endif %}
+  </p>
+
+  <h2>Reports, best first</h2>
+  <ol>
+    {{ rows(ranked) }}
+  </ol>
+
+  <h2>Reports by passage</h2>
+  <p>A passage is one run of the Bill through Parliament. The newest comes first.</p>
+  {% for g in groups %}
+  <h3>{{ g.title }}, {{ g.first }}{% if g.last != g.first %} to {{ g.last }}{% endif %}</h3>
+  <ul>
+    {{ rows(g.rows) }}
+  </ul>
+  {% endfor %}
+  {% if unlisted > 0 %}
+  <p>{{ unlisted }} older report{% if unlisted != 1 %}s are{% else %} is{% endif %} not listed here.
+    The search link below lists them all.</p>
+  {% endif %}
+
+  {% if related %}
+  <h2>Bills with the same parent name</h2>
+  <ul>
+    {% for e in related %}
+    <li>
+      <a href="{{ e.url }}">{{ e.title }}</a>
+      <span class="u">{{ e.url }}</span> — {{ e.count }} report{% if e.count != 1 %}s{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <h2>Navigation</h2>
+  <ul>
+    <li>
+      <a href="{{ search_url }}">Search for “{{ title }}”</a>
+      <span class="u">{{ search_url }}</span>
+    </li>
+    <li>
+      <a href="{{ letter_url }}">Bills starting with the same letter</a>
+      <span class="u">{{ letter_url }}</span>
+    </li>
+    <li>
+      <a href="{{ bills_url }}">Bills A-Z</a>
+      <span class="u">{{ bills_url }}</span>
+    </li>
+    <li>
+      <a href="{{ launcher_url }}">Back to the launcher</a>
+      <span class="u">{{ launcher_url }}</span>
+    </li>
+  </ul>
+
+  <h2>Formats</h2>
+  <ul>
+    <li>
+      <a href="{{ json_url }}">This page as JSON</a>
+      <span class="u">{{ json_url }}</span>
+    </li>
+    <li>
+      <a href="{{ text_url }}">This page as text</a>
+      <span class="u">{{ text_url }}</span>
+    </li>
+  </ul>
+{% endblock %}

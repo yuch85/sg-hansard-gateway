@@ -70,6 +70,10 @@ SEARCH_ENTRY = "search_hib_p1"
 #: Every non-report page type this wave restyles (the zero-diff target set).
 ALL_RESTYLE_ENTRIES: tuple[str, ...] = OFFLINE_RESTYLE_ENTRIES + (SEARCH_ENTRY,)
 
+#: Pages whose links were changed on purpose after this wave, so wave0 no
+#: longer describes them; ``test_machine_baseline`` pins their current surface.
+CONTENT_CHANGED = ("launcher", "nav_h", "bills")
+
 #: The machine-surface fields that must stay byte-identical to wave0 after a
 #: layout-only restyle (everything except the shared-CSS byte_size growth,
 #: which is asserted separately as an exact delta).
@@ -151,7 +155,8 @@ def _corpus_entry(name: str) -> CorpusEntry:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("name", ALL_RESTYLE_ENTRIES)
+@pytest.mark.parametrize(
+    "name", [n for n in ALL_RESTYLE_ENTRIES if n not in CONTENT_CHANGED])
 def test_nonreport_machine_surface_zero_diff_vs_wave0(
     client_with_index: TestClient, name: str
 ) -> None:

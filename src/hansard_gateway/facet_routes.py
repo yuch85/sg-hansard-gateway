@@ -1,10 +1,9 @@
 """Facet index routes (Phase 27.1 wave 2, spec §4.3) — split from
 nav_routes.py for the 300-LOC rule.
 
-Six index-only routes (quota-exempt, token-gated by the shared protected
-router): /years, /year/{yyyy}, /members, /members/{letter}, /bills,
-/bills/{letter}. Each serves html/json/text and carries the max-age=300
-header; every link is an abs_*_url anchor + the R2 visible-URL twin; every
+Four index-only routes (quota-exempt, token-gated by the shared protected
+router): /years, /year/{yyyy}, /members, /members/{letter}. Each serves
+html/json/text and carries the max-age=300 header; every link is an abs_*_url anchor + the R2 visible-URL twin; every
 page has R8 escape-hatch links (parent level + launcher).
 """
 
@@ -24,7 +23,6 @@ from hansard_gateway.config import settings
 from hansard_gateway.index.loader import IndexService
 from hansard_gateway.render.recovery_links import corrected_form_for_422
 from hansard_gateway.render.urls import (
-    abs_bills_url,
     abs_date_url,
     abs_format_sibling,
     abs_launcher_url,
@@ -58,7 +56,7 @@ _INDEX_HEADERS: dict[str, str] = {
 
 @dataclass(frozen=True)
 class _FacetData:
-    """One facet page's data (shared by the six facet handlers)."""
+    """One facet page's data (shared by the facet handlers)."""
 
     heading: str
     page_url: str
@@ -141,16 +139,15 @@ def _dispatch(fmt: str, *, data: _FacetData, token: str) -> Response:
     return _facet_html(data, token=token)
 
 
-def _letter_counts(index: IndexService, *, kind: str) -> dict[str, int]:
-    """Per-letter counts (a-z) for a members/bills facet grid."""
-    fn = index.members_letter if kind == "member" else index.bills_letter
-    return {letter: len(fn(letter)) for letter in _FACET_LETTERS}
+def _letter_counts(index: IndexService) -> dict[str, int]:
+    """Per-letter member counts (a-z) for the members grid."""
+    return {letter: len(index.members_letter(letter)) for letter in _FACET_LETTERS}
 
 
 def register_facet_routes(
     protected: APIRouter, *, index: IndexService
 ) -> None:
-    """Mount the six facet routes on the shared protected router (auth gate
+    """Mount the four facet routes on the shared protected router (auth gate
     already applied; quota-exempt — no gate.admit)."""
 
     @protected.get("/years")
@@ -209,7 +206,7 @@ def register_facet_routes(
         """A-Z letter links to /members/{letter} (spec §4.3)."""
         if not _validate_format(format):
             return _bad_request(fmt=format, token=ctx.token)
-        counts = _letter_counts(index, kind="member")
+        counts = _letter_counts(index)
         entries = [
             (letter, abs_members_url(token=ctx.token, letter=letter),
              counts[letter], "members")
@@ -246,56 +243,6 @@ def register_facet_routes(
             entries=entries,
             nav=[
                 ("Back to members", abs_members_url(token=ctx.token)),
-                ("Back to the launcher", abs_launcher_url(token=ctx.token)),
-            ],
-        )
-        return _dispatch(format, data=data, token=ctx.token)
-
-    @protected.get("/bills")
-    async def facet_bills(
-        format: str = "html",
-        ctx: AuthContext = Depends(require_capability_token),
-    ) -> Response:
-        """A-Z letter links to /bills/{letter} (spec §4.3)."""
-        if not _validate_format(format):
-            return _bad_request(fmt=format, token=ctx.token)
-        counts = _letter_counts(index, kind="bill")
-        entries = [
-            (letter, abs_bills_url(token=ctx.token, letter=letter),
-             counts[letter], "bills")
-            for letter in _FACET_LETTERS
-        ]
-        data = _FacetData(
-            heading="Bills A-Z",
-            page_url=abs_bills_url(token=ctx.token),
-            entries=entries,
-            nav=[("Back to the launcher", abs_launcher_url(token=ctx.token))],
-        )
-        return _dispatch(format, data=data, token=ctx.token)
-
-    @protected.get("/bills/{letter}")
-    async def facet_bill(
-        letter: str,
-        format: str = "html",
-        ctx: AuthContext = Depends(require_capability_token),
-    ) -> Response:
-        """Bill links as finished ?q= search URLs (spec §4.3)."""
-        if not _validate_format(format) or not _LETTER_RE.match(letter):
-            correction, detail = corrected_form_for_422(
-                token=ctx.token, route="bill", param="letter", value=letter)
-            return _bad_request(fmt=format, token=ctx.token,
-                                correction_url=correction, detail=detail)
-        entries = [
-            (surface, abs_search_url(token=ctx.token, query=surface),
-             n, "reports")
-            for surface, n in index.bills_letter(letter)
-        ]
-        data = _FacetData(
-            heading=f"Bills starting with “{letter}”",
-            page_url=abs_bills_url(token=ctx.token, letter=letter),
-            entries=entries,
-            nav=[
-                ("Back to bills", abs_bills_url(token=ctx.token)),
                 ("Back to the launcher", abs_launcher_url(token=ctx.token)),
             ],
         )

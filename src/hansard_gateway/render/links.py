@@ -235,14 +235,30 @@ def build_year_link(*, token: str, day_iso: str) -> dict[str, Optional[str]]:
     }
 
 
+def _debate_nav(token: str, report_id: str, debate: tuple) -> Optional[dict[str, Any]]:
+    """Where this report stands among the reports of its debate (None when it
+    is not one of two or more)."""
+    position = next((i for i, r in enumerate(debate) if r.link_id == report_id), None)
+    if position is None:
+        return None
+    nav: dict[str, Any] = {"position": position + 1, "total": len(debate)}
+    for key, step, word in (("prev", -1, "Previous"), ("next", 1, "Next")):
+        if 0 <= position + step < len(debate):
+            other = debate[position + step]
+            nav[f"{key}_url"] = abs_report_url(token=token, link_id=other.link_id)
+            nav[f"{key}_label"] = f"{word} report in this debate ({other.sitting_date})"
+    return nav
+
+
 def build_report_nav(
     *, token: str, report_id: str, title: str, day_iso: str,
     reports_in_sitting: list[tuple[str, str]],
     terms: list[tuple[str, str, int]],
+    debate: tuple = (),
 ) -> dict[str, Any]:
     """Footer/nav links for one report (spec §4.4): sitting TOC link,
     previous/next report within the sitting (index ordering), up to 5
-    title-term search links, and the sitting's report count."""
+    title-term search links, and the report's place in its debate."""
     nav: dict[str, Any] = {
         "prev_report_url": None,
         "prev_report_label": None,
@@ -250,6 +266,7 @@ def build_report_nav(
         "next_report_label": None,
         "sitting_url": abs_date_url(token=token, day_iso=day_iso),
         "title_terms": [],
+        "debate": _debate_nav(token, report_id, debate),
     }
     try:
         pos = next(

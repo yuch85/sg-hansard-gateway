@@ -194,7 +194,8 @@ def test_nav_json_shape(client_with_index: TestClient) -> None:
     assert data["prefix"] == "he"
     assert data["total"] == len(data["terms"])
     for term in data["terms"]:
-        assert set(term) == {"surface", "kind", "doc_count", "search_url"}
+        assert set(term) - {"bill_url"} == {
+            "surface", "kind", "doc_count", "search_url"}
         assert term["search_url"].startswith(_base())
         assert TEST_TOKEN in term["search_url"]
     for child in data["children"]:

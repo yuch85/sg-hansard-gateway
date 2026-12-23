@@ -10,7 +10,7 @@ encoded (R5).
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 from urllib.parse import quote
 
 from hansard_gateway.origin import current_base
@@ -56,6 +56,16 @@ def abs_search_url(
     return f"{_base()}/a/{token}/search?{qs}"
 
 
+def abs_term_url(
+    *, token: str, surface: str, kind: str, bill_slug: Callable[[str], Optional[str]],
+) -> str:
+    """The link for an index term: its Bill page when it is a Bill that has
+    one, else a search for it."""
+    if kind == "bill" and (slug := bill_slug(surface)):
+        return abs_bill_url(token=token, slug=slug)
+    return abs_search_url(token=token, query=surface)
+
+
 def abs_date_url(*, token: str, day_iso: str, fmt: str = "") -> str:
     """Absolute, token-bearing URL for a sitting TOC."""
     suffix = f"?format={fmt}" if fmt else ""
@@ -90,11 +100,17 @@ def abs_members_url(*, token: str, letter: str = "") -> str:
     return f"{_base()}/a/{token}/members"
 
 
-def abs_bills_url(*, token: str, letter: str = "") -> str:
-    """Absolute, token-bearing URL for /bills or /bills/{letter}."""
-    if letter:
-        return f"{_base()}/a/{token}/bills/{quote(letter, safe='')}"
-    return f"{_base()}/a/{token}/bills"
+def abs_bills_url(*, token: str, letter: str = "", page: int = 1) -> str:
+    """Absolute, token-bearing URL for /bills or /bills/{letter}[?page=N]."""
+    if not letter:
+        return f"{_base()}/a/{token}/bills"
+    suffix = f"?page={page}" if page > 1 else ""
+    return f"{_base()}/a/{token}/bills/{quote(letter, safe='')}{suffix}"
+
+
+def abs_bill_url(*, token: str, slug: str) -> str:
+    """Absolute, token-bearing URL for one Bill page."""
+    return f"{_base()}/a/{token}/bill/{quote(slug, safe='')}"
 
 
 def abs_launcher_url(*, token: str, fmt: str = "") -> str:

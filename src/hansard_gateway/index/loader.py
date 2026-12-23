@@ -279,7 +279,3 @@ class IndexService:
         return self._query(
             "members_letter", queries.members_letter, letter, default=[]
         )
-
-    def bills_letter(self, letter: str) -> list:
-        """Bills starting with ``letter`` (facet: /bills/{letter})."""
-        return self._query("bills_letter", queries.bills_letter, letter, default=[])

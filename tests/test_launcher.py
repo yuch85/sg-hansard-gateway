@@ -88,8 +88,10 @@ def test_common_topics_and_recent_sittings(
     body = client_with_index.get(f"/a/{TEST_TOKEN}/").text
     common = index.common_terms(settings.common_topics_n)
     assert common, "fixture index must yield common terms"
-    for surface, _n in common:
+    for surface, _n, kind in common:
         assert surface in body
+        if kind == "bill":  # a Bill with a page of its own links there instead
+            continue
         exact = abs_search_url(token=TEST_TOKEN, query=surface)
         assert exact in body, f"finished search link for {surface!r} missing"
     sittings = index.recent_sittings(settings.recent_sittings_n)

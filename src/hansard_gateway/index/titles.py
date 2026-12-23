@@ -29,12 +29,17 @@ def title_key(title: str) -> str:
     return norm(clean_title(title))
 
 
-def act_key(title: str) -> Optional[str]:
-    """The Act a Bill title amends: "Penal Code (Amendment) Bill" -> "penal code"."""
+def act_name(title: str) -> Optional[str]:
+    """The Act a Bill title amends: "Penal Code (Amendment) Bill" -> "Penal Code"."""
     match = _BILL.match(clean_title(title))
     if not match:
         return None
     name = match.group(1)
     while (shorter := _QUALIFIER.sub("", name).strip()) != name:
         name = shorter
-    return norm(name) or None
+    return name or None
+
+
+def act_key(title: str) -> Optional[str]:
+    name = act_name(title)
+    return norm(name) or None if name else None
