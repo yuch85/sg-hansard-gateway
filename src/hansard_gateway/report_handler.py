@@ -9,6 +9,7 @@ so main.py stays under the 300-LOC cap.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Optional
 
 from fastapi import Depends, Request, Response
@@ -169,6 +170,10 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
                     UpstreamError(status=settings.http_bad_gateway, detail=str(exc)),
                     fmt=format,
                 )
+            if not cached.title:
+                cached = replace(cached, title=next(
+                    (title for link, title in index.reports_for_sitting(
+                        cached.date.isoformat()) if link == report_id), ""))
             cache.set(key=key, value=cached)
 
         if format != "html":

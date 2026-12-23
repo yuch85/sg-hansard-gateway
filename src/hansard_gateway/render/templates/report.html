@@ -56,7 +56,7 @@
     {% endif %}
     {% for speech in report.speeches %}
     {% set cite = speech_cites[loop.index0] %}
-    <article class="speech {{ classify_speaker(speaker_original=speech.speaker_original) }}" id="speech-{{ speech.sequence }}">
+    <article class="speech {{ classify_speaker(speaker_original=speech.speaker_original or speech.speaker_name or speech.speaker_role) }}" id="speech-{{ speech.sequence }}">
       <header class="sp-head">
         <span class="turn">{{ speech.sequence }}</span>
         <h3>{{ speaker_label(speech=speech) }}</h3>
@@ -75,7 +75,8 @@
         {% endif %}
       </header>
       {% for paragraph in speech.paragraphs %}
-      <p>{{ paragraph }}</p>
+      {% set at = loop.index0 %}
+      <p>{% for loc in speech.locators if loc.paragraph == at %}<small>[{{ loc.kind|capitalize }} {{ loc.number }}]</small> {% endfor %}{{ paragraph }}</p>
       {% endfor %}
     </article>
     {% endfor %}
