@@ -32,7 +32,7 @@ from hansard_gateway.sprs.client import (
 
 logger = logging.getLogger(__name__)
 
-#: Target rate: one request per second, jittered (spec §3.1).
+#: Minimum gap between request starts, plus jitter (spec §3.1).
 CRAWL_REQUEST_INTERVAL_S = 1.0
 #: Fraction of the interval randomised per request (jitter, spec §3.1).
 CRAWL_JITTER_FRACTION = 0.3
@@ -68,6 +68,7 @@ class CrawlClient:
         client: Optional[httpx.Client] = None,
     ) -> None:
         self._settings = settings or _settings
+        self._next_request_at = 0.0
         self._owns_client = client is None
         if client is not None:
             self._client = client
@@ -166,6 +167,7 @@ class CrawlClient:
         )
         attempts = self._settings.retry_attempts
         for attempt in range(attempts):
+            self._pace()
             try:
                 response = self._client.post(_SEARCH_ENDPOINT, json=body)
             except httpx.TransportError as exc:
@@ -194,8 +196,17 @@ class CrawlClient:
             detail="retry budget exhausted",
         )
 
+    def _pace(self) -> None:
+        """Wait until this request may start, then book the next slot."""
+        wait = self._next_request_at - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        self._next_request_at = time.monotonic() + CRAWL_REQUEST_INTERVAL_S * (
+            1 + random.uniform(0, CRAWL_JITTER_FRACTION)
+        )
+
     def _sleep_backoff(self, attempt: int) -> None:
-        """Jittered sleep before the next retry / page fetch."""
+        """Jittered sleep before the next retry."""
         base = self._settings.retry_backoff_s * (attempt + 1)
         sleep_s = base + random.uniform(
             0, CRAWL_JITTER_FRACTION * CRAWL_REQUEST_INTERVAL_S

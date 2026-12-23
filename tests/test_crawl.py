@@ -295,6 +295,31 @@ def test_mid_build_failure_leaves_live_byte_identical(tmp_path: Path, monkeypatc
     assert not crawl_db.staging_path(live).exists()
 
 
+def test_every_request_starts_at_least_a_second_after_the_last(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("time.sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    started: list[float] = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        started.append(clock[0])
+        if len(started) == 2:
+            return httpx.Response(503)
+        return httpx.Response(200, json=[_row(f"r{len(started)}#", max_result=60)])
+
+    client = CrawlClient(
+        settings=_settings(tmp_path),
+        client=httpx.Client(transport=httpx.MockTransport(upstream), base_url="http://t"),
+    )
+    client.search_sitting(sitting=date(2026, 9, 1))
+    client.search_sitting(sitting=date(2026, 9, 2))
+    gaps = [b - a for a, b in zip(started, started[1:])]
+    assert len(gaps) == 6
+    assert all(1.0 <= gap <= 1.3 for gap in gaps), gaps
+
+
 def test_to_report_row_fallbacks() -> None:
     row = {
         "reportId": "bill-742#",
