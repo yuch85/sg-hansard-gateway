@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import json
 import logging
 import os
 import sqlite3
@@ -32,6 +33,8 @@ STAGING_SUFFIX = ".db.staging"
 LOCK_SUFFIX = ".lock"
 #: meta key holding the first-run guard's crawl floor (27.5, S7).
 CRAWL_FLOOR_KEY = "crawl_floor"
+#: meta key holding when each sitting's stage refetch last failed.
+STAGE_ATTEMPTS_KEY = "stage_attempts"
 
 
 class CrawlLockedError(RuntimeError):
@@ -97,6 +100,43 @@ def write_crawl_floor(staging: Path, floor: Optional[str]) -> None:
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                 (CRAWL_FLOOR_KEY, floor),
             )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def read_stage_attempts(live: Path) -> dict[str, str]:
+    """Sittings whose stage refetch was refused or failed, with when (meta key
+    ``stage_attempts``); empty on any failure."""
+    if not live.exists() or live.stat().st_size == 0:
+        return {}
+    try:
+        conn = sqlite3.connect(f"file:{live}?mode=ro", uri=True)
+    except sqlite3.DatabaseError:
+        return {}
+    try:
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = ?", (STAGE_ATTEMPTS_KEY,)
+        ).fetchone()
+        attempts = json.loads(row[0]) if row else {}
+    except (sqlite3.DatabaseError, ValueError):
+        return {}
+    finally:
+        conn.close()
+    return attempts if isinstance(attempts, dict) else {}
+
+
+def write_stage_attempts(staging: Path, attempts: dict[str, str]) -> None:
+    """Set (or delete, when empty) meta.stage_attempts on the staging index."""
+    conn = sqlite3.connect(staging)
+    try:
+        if attempts:
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                (STAGE_ATTEMPTS_KEY, json.dumps(attempts, sort_keys=True)),
+            )
+        else:
+            conn.execute("DELETE FROM meta WHERE key = ?", (STAGE_ATTEMPTS_KEY,))
         conn.commit()
     finally:
         conn.close()

@@ -498,7 +498,8 @@ def test_refused_or_failed_sitting_does_not_stop_the_others_or_repeat_daily(
     assert again.calls == [], "not retried the next day"
     # A week on, they are tried again and succeed.
     conn = sqlite3.connect(cfg.index_db_path)
-    conn.execute("UPDATE crawl_state SET crawled_at = ?", (_stamp(8),))
+    conn.execute("UPDATE meta SET value = ? WHERE key = 'stage_attempts'",
+                 ('{"1990-03-01": "%s", "1990-03-02": "%s"}' % (_stamp(8), _stamp(8)),))
     conn.commit()
     conn.close()
     later = FakeClient({d: [_bill_raw(d, _TEXTS[d])] for d in _OLD_DAYS})
