@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Any
 
 from hansard_gateway.models import HansardReport, SearchHit, SearchPage
+from hansard_gateway.sprs.names import display_name
 from hansard_gateway.render.urls import abs_date_url, abs_report_url
 
 #: The results header for the search serializer (F-4 honest count). Imported
@@ -73,7 +74,7 @@ def render_report_format(*, report: HansardReport, fmt: str, token: str) -> str:
         "",
     ]
     for speech in report.speeches:
-        speaker = speech.speaker_original or "[procedural]"
+        speaker = display_name(speech) or "[procedural]"
         lines.append(f"== {speaker} ==")
         lines.extend(speech.paragraphs)
         lines.append("")
