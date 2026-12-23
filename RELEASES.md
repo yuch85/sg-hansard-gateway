@@ -52,6 +52,19 @@ No image yet. Rollback: revert the two parser commits; the old digests return.
   it (for example "Question put, and agreed to."), because one speech per
   marker is what keeps the numbering.
 
+- **Each report's reading stage is stored and shown.** The index gains a
+  nullable `report.stage` column ("introduction", "second_reading",
+  "third_reading", "other"); null means never examined. Search, date and Bill
+  pages show "First reading", "Second reading" or "Third reading"; hits carry
+  `stage` in JSON. Old code reads an index that has the column, and new code
+  reads one that lacks it.
+- **First crawl after upgrade.** With the crawler on, the first run refetches
+  every sitting up to 10 September 2012 that holds a Bill report (about 760
+  sittings, about 25 minutes at one request a second) to read their stages.
+  A sitting that is refused or fails is tried again after a week. With the
+  crawler off, everything works except stage labels for those old Bills.
+- Rollback: revert the code; the extra column is ignored.
+
 ## 0.1.7 — 2026-09-21 (footer nav + slim byline, universal JSON citation, safe cite cap — mission 010 v0.1.7)
 
 Image: `ghcr.io/yuch85/sg-hansard-gateway:0.1.7` (= `:latest`)
