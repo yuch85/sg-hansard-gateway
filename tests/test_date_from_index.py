@@ -86,9 +86,18 @@ def test_unindexed_sitting_stays_live(tmp_path, token_store) -> None:
         assert _ids(client, "2026-03-03") == ["live-1"]
 
 
-def test_sprs_outage_falls_back_to_the_index(tmp_path, token_store) -> None:
-    client = _client(tmp_path, token_store, day="2004-10-19", crawled_at="2004-10-20T00:00:00Z")
+def test_settled_sitting_survives_an_sprs_outage_and_recovers(tmp_path, token_store) -> None:
+    client = _client(tmp_path, token_store, day="2004-10-19", crawled_at="2026-04-01T00:00:00Z")
+    with respx.mock:
+        sprs = respx.post(SPRS).respond(504, json={})
+        assert _ids(client, "2004-10-19") == ["z-1", "a-2"]
+        sprs.respond(200, json=[_row("2004-10-19")])
+        assert _ids(client, "2004-10-19") == ["live-1"]
+
+
+def test_unsettled_sitting_fails_during_an_sprs_outage(tmp_path, token_store) -> None:
+    client = _client(tmp_path, token_store, day="2026-12-22", crawled_at="2026-12-22T19:00:00Z")
     with respx.mock:
         respx.post(SPRS).respond(504, json={})
-        assert _ids(client, "2004-10-19") == ["z-1", "a-2"]
-        assert client.get(f"/a/{TEST_TOKEN}/date/2004-10-20").status_code == 502
+        response = client.get(f"/a/{TEST_TOKEN}/date/2026-12-22?format=json")
+    assert response.status_code == 502

@@ -191,39 +191,34 @@ async def run_search(
         await pair_http.aclose()
 
 
-def indexed_sitting(
-    *, index, sitting: date, min_crawl_lag_days: int
-) -> list[SearchHit]:
-    """One sitting's TOC from the local index ([] when it cannot serve it)."""
+def _settled_sitting(*, index, sitting: date) -> list[SearchHit]:
+    """One sitting's TOC from the local index ([] unless it is complete)."""
     return [
         SearchHit(report_id=report_id, link_id=link_id, date=sitting,
                   title=title or "(untitled)", report_type=report_type,
                   speaker=speaker, excerpt=None)
         for report_id, link_id, title, report_type, speaker
-        in index.sitting_reports(sitting.isoformat(), min_crawl_lag_days)
+        in index.sitting_reports(
+            sitting.isoformat(), settings.date_index_min_crawl_lag_days)
     ]
 
 
 async def sitting_toc(
     *, index, gate: RateGate, ctx: AuthContext, sitting: date
-) -> Optional[list[SearchHit]]:
-    """One sitting's TOC: the index when it matches SPRS, else SPRS live.
+) -> tuple[Optional[list[SearchHit]], bool]:
+    """One sitting's TOC as (hits, cacheable); hits is None on failure.
 
-    Rows up to the sprs3 boundary carry an excerpt that the index does not
-    hold, so those sittings stay live. When SPRS fails, whatever the index
-    holds is better than an error; None means neither source has the sitting.
+    The index serves settled sittings. Rows up to the sprs3 boundary carry an
+    excerpt that the index does not hold, so for those it only stands in,
+    uncached, while SPRS is failing.
     """
-    if sitting.isoformat() > SPRS3_BOUNDARY_ISO:
-        hits = indexed_sitting(
-            index=index, sitting=sitting,
-            min_crawl_lag_days=settings.date_index_min_crawl_lag_days)
-        if hits:
-            return hits
+    settled = _settled_sitting(index=index, sitting=sitting)
+    if settled and sitting.isoformat() > SPRS3_BOUNDARY_ISO:
+        return settled, True
     hits = await sweep_sitting(gate=gate, ctx=ctx, sitting=sitting)
     if hits is None:
-        return indexed_sitting(
-            index=index, sitting=sitting, min_crawl_lag_days=0) or None
-    return hits
+        return settled or None, False
+    return hits, True
 
 
 async def sweep_sitting(

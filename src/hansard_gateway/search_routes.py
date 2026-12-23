@@ -245,11 +245,12 @@ def register_search_routes(
         hits = cache.get(key=key)
         request.scope["state"]["cache_hit"] = hits is not None
         if hits is None:
-            hits = await sitting_toc(
+            hits, cacheable = await sitting_toc(
                 index=index, gate=gate, ctx=ctx, sitting=parsed)
             if hits is None:
                 return upstream_failed(format, ctx.token, "sitting sweep failed")
-            cache.set(key=key, value=hits)
+            if cacheable:
+                cache.set(key=key, value=hits)
 
         if format in ("json", "text"):
             return format_response(
