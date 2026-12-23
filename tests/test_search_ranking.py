@@ -240,3 +240,13 @@ def test_a_decade_page_offers_its_ten_years_and_a_way_back() -> None:
     assert _date_labels(complete=True, **kwargs) == ["1995", "1993", "Any date"]
     labels = _date_labels(complete=False, **kwargs)
     assert labels[:10] == [str(y) for y in range(1999, 1989, -1)] and "1990s" not in labels
+
+
+def test_an_undated_search_reaches_the_first_sittings(make_client) -> None:
+    rows = [_sprs_row("012_19551109_S0002_T0003", "1955-11-09", "Rubber Dealers")]
+    client = make_client([])
+    with respx.mock:
+        respx.post(SPRS).mock(side_effect=_upstream(rows))
+        respx.post(PAIR).respond(201, json={"searchResults": []})
+        hits = client.get(f"/a/{TEST_TOKEN}/search?q=smallholders&format=json").json()["hits"]
+    assert [h["link_id"] for h in hits] == ["012_19551109_S0002_T0003"]
