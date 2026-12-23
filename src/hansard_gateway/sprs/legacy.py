@@ -1,30 +1,37 @@
 """sprs2 (pre-2012) topic parser — verbatim transcript extraction.
 
-The pre-2012 upstream payload is a FULL HTML document in
-``resultHTML.htmlContent`` (RESEARCH Finding 3, VERIFIED on the 2004 SAF
-fixture). Speakers are delimited by ``<!--MP_NAME:...-->`` HTML comments; an
-EMPTY comment means procedural text (``speaker_original=None``). Metadata comes
-from the ``<meta>`` tags (``Parl_No``, ``Sess_No``, ``Vol_No``, ``Sit_Date``
-(YYYY-MM-DD here), ``Sect_Name``, ``Title``, ``MP_Speak``, ``Start_Col``,
-``End_Col``). The metadata table's ``Sitting No`` is read from the body table.
+``resultHTML.htmlContent`` is a FULL HTML document in three formats, told apart
+by their markup:
 
-Verbatim integrity (spec §14, Pitfall 8): ``Column: N`` marks are KEPT in the
-paragraph text — only whitespace is collapsed. A bold fallback covers very old
-documents that lack MP_NAME comments.
+* ``hcParagraph`` / ``hcMember`` classes (October 2011 to August 2012) and
+  bare text with an inline speaker comment (1955 to September 2003) are split
+  into turns by :mod:`hansard_gateway.sprs.oldformats`.
+* ``<!--MP_NAME:...-->`` comments (October 2003 to April 2011) delimit
+  speakers; an EMPTY comment means procedural text (``speaker_original=None``).
+  Metadata comes from the ``<meta>`` tags (``Parl_No``, ``Sess_No``,
+  ``Vol_No``, ``Sit_Date`` (YYYY-MM-DD here), ``Sect_Name``, ``Title``) and
+  the metadata table's ``Sitting No``.
+
+Verbatim integrity (spec §14, Pitfall 8): in the ``MP_NAME`` format
+``Column: N`` marks are KEPT in the paragraph text — only whitespace is
+collapsed.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-from datetime import date
+from datetime import date, datetime
 from html.parser import HTMLParser
 from typing import Any, Optional, Sequence
 
 from bs4 import BeautifulSoup
 
 from hansard_gateway.models import HansardReport, Speech
-from hansard_gateway.sprs.payload import TopicPayload
+from hansard_gateway.sprs import oldformats
+from hansard_gateway.sprs.names import split_label
+from hansard_gateway.sprs.oldformats import OldTranscript
+from hansard_gateway.sprs.payload import TopicPayload, spec_style_id_info
 
 #: Speaker-comment marker. ``HTMLParser.handle_comment`` delivers the comment
 #: TEXT with the ``<!-- -->`` delimiters already stripped, so the regex anchors
@@ -40,9 +47,6 @@ META_VOL_NO = "Vol_No"
 META_SECT_NAME = "Sect_Name"
 META_SITTING_NO = "Sitting No"
 META_SITTING_NO_LABEL = "Sitting No:"
-
-#: Bold/strong tags used by the fallback speaker walk for pre-comment docs.
-_BOLD_TAGS = ("b", "strong")
 
 #: Minimum segment length before a walk is considered substantive.
 _MIN_SEGMENT_CHARS = 3
@@ -199,34 +203,6 @@ def _paragraph_blocks(fragment: str) -> list[str]:
     return _br_paragraph_blocks(fragment)
 
 
-def _bold_speaker_segments(html: str) -> list[tuple[Optional[str], str]]:
-    """Fallback walk for pre-comment docs: split on bold/strong speaker tags.
-
-    Returns raw HTML fragments (not cleaned text) so that ``_paragraph_blocks``
-    can extract per-<p> boundaries during the F3 boundary restore.
-    """
-    soup = BeautifulSoup(html, "lxml")
-    segments: list[tuple[Optional[str], str]] = []
-    current: Optional[str] = None
-    buf: list[str] = []
-
-    def _flush() -> None:
-        raw = " ".join(buf)
-        if len(_clean_text(raw)) >= _MIN_SEGMENT_CHARS:
-            segments.append((current, raw))
-
-    for node in soup.descendants:
-        name = getattr(node, "name", None)
-        if name in _BOLD_TAGS:
-            _flush()
-            buf.clear()
-            current = node.get_text(" ", strip=True).rstrip(":").strip()
-        else:
-            buf.append(str(node))
-    _flush()
-    return segments
-
-
 def _sitting_no_from_table(html: str) -> Optional[str]:
     """Read the ``Sitting No`` value from the metadata body table."""
     soup = BeautifulSoup(html, "lxml")
@@ -249,11 +225,6 @@ def _meta_map(soup: BeautifulSoup) -> dict[str, str]:
     }
 
 
-def _parse_sit_date(raw: str) -> date:
-    """Parse the sprs2 ``Sit_Date`` (YYYY-MM-DD) into a ``date``."""
-    return date.fromisoformat(raw)
-
-
 def _transcript_sha256(speeches: Sequence[Speech]) -> str:
     """SHA-256 of the normalized transcript (deterministic join order)."""
     lines = [
@@ -263,6 +234,78 @@ def _transcript_sha256(speeches: Sequence[Speech]) -> str:
     ]
     normalized = "\n".join(lines)
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+#: Markup that tells the October 2011 to August 2012 format apart.
+_CLASSED_MARKUP = ("hcParagraph", "hcMember")
+
+
+def _sitting_date(
+    header: dict[str, str], payload: TopicPayload, meta: dict[str, str], report_id: str
+) -> date:
+    """Sitting date from the header, the meta tags, the payload, then the id."""
+    for raw, form in (
+        (header.get("sitting_date"), "%d-%m-%Y"),
+        (meta.get(META_SIT_DATE), "%Y-%m-%d"),
+        (payload.sitting_date, "%d-%m-%Y"),
+    ):
+        if raw:
+            try:
+                return datetime.strptime(raw, form).date()
+            except ValueError:
+                pass
+    known = spec_style_id_info(report_id)
+    if known is not None:
+        return date.fromisoformat(known[1])
+    raise ValueError("report has no sitting date")
+
+
+def _speeches_of(transcript: OldTranscript) -> list[Speech]:
+    speeches: list[Speech] = []
+    for turn in transcript.turns:
+        name, role = split_label(turn.label or "", comment=turn.comment)
+        stated = turn.basis == "stated"
+        speeches.append(
+            Speech(
+                sequence=len(speeches) + 1,
+                speaker_original=turn.label if stated else None,
+                speaker_name=name,
+                speaker_role=role,
+                paragraphs=turn.paragraphs,
+                speaker_basis=turn.basis,
+                locators=tuple(turn.locators),
+            )
+        )
+    return speeches
+
+
+def _parse_old_debate(
+    html: str, payload: TopicPayload, report_id: str
+) -> HansardReport:
+    """A report in either of the two formats that carry no ``MP_NAME`` comments."""
+    classed = any(mark in html for mark in _CLASSED_MARKUP)
+    transcript = (
+        oldformats.parse_classed(html) if classed else oldformats.parse_oldest(html)
+    )
+    header = transcript.header
+    meta = _meta_map(BeautifulSoup(html, "lxml"))
+    speeches = _speeches_of(transcript)
+    return HansardReport(
+        report_id=report_id,
+        date=_sitting_date(header, payload, meta, report_id),
+        title=(
+            header.get("title") or header.get("heading") or meta.get(META_TITLE)
+            or payload.title or ""
+        ).strip(),
+        topic_type=header.get("section") or meta.get(META_SECT_NAME) or None,
+        source_url=payload.source_url,
+        volume=header.get("volume") or meta.get(META_VOL_NO) or payload.volume_no,
+        parliament_no=header.get("parliament_no") or meta.get(META_PARL_NO) or payload.parl_no,
+        session_no=header.get("session_no") or meta.get(META_SESS_NO) or payload.session_no,
+        sitting_no=header.get("sitting_no") or None,
+        speeches=speeches,
+        transcript_sha256=_transcript_sha256(speeches),
+    )
 
 
 def parse(
@@ -276,17 +319,14 @@ def parse(
     html = payload.html_content
     if not html:
         raise ValueError("sprs2 payload has no htmlContent")
+    if "MP_NAME" not in html or any(mark in html for mark in _CLASSED_MARKUP):
+        return _parse_old_debate(html, payload, report_id)
 
     soup = BeautifulSoup(html, "lxml")
     meta = _meta_map(soup)
 
-    segments = _split_segments(html)
-    if not any(speaker is not None for _, speaker in segments):
-        # No MP_NAME comments → very old doc; fall back to bold speaker walk.
-        segments = _bold_speaker_segments(html)
-
     speeches: list[Speech] = []
-    for speaker, fragment in segments:
+    for speaker, fragment in _split_segments(html):
         text = _clean_text(fragment)
         if len(text) < _MIN_SEGMENT_CHARS:
             continue
@@ -303,15 +343,9 @@ def parse(
             )
         )
 
-    sit_date_raw = meta.get(META_SIT_DATE, "")
-    try:
-        sit_date = _parse_sit_date(sit_date_raw)
-    except ValueError:
-        sit_date = date.min
-
-    report = HansardReport(
+    return HansardReport(
         report_id=report_id,
-        date=sit_date,
+        date=_sitting_date({}, payload, meta, report_id),
         title=meta.get(META_TITLE, "").strip(),
         topic_type=meta.get(META_SECT_NAME, "") or None,
         source_url=payload.source_url,
@@ -322,4 +356,3 @@ def parse(
         speeches=speeches,
         transcript_sha256=_transcript_sha256(speeches),
     )
-    return report
