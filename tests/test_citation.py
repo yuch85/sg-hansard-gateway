@@ -1,8 +1,7 @@
 """Citation-highlight tests (Phase 27.3 Wave 1 — plan 27.3-02).
 
 Covers the fragment-aware ``abs_report_url``, the cap rule
-(``cite.py:cite_speech_limit`` — a pure function, unit-tested WITHOUT
-rendering per the plan's key_link), the rendered Cite lines + ids,
+the rendered Cite lines + ids,
 ``?format=text``/``?format=json`` byte-identity, and verbatim body
 integrity.
 """
@@ -70,273 +69,9 @@ def test_abs_report_url_fragment_defensively_quoted() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_cap_bill774_all_cited() -> None:
-    """bill-774 (14 speeches, 23 non-Cite links): every Cite line renders."""
-    from hansard_gateway.render.cite import cite_speech_limit
-
-    assert (
-        cite_speech_limit(speech_count=14, non_cite_links=23, base_bytes=0) == 14
-    )
-
-
-def test_cap_link_branch() -> None:
-    """500 speeches, 60 non-Cite links, base over the byte budget: the link
-    branch (400-60)//2 = 170 binds (base >= budget zeroes the byte branch so
-    the link arithmetic is the observable output)."""
-    from hansard_gateway.render.cite import (
-        CITE_PAGE_BUDGET_BYTES,
-        cite_speech_limit,
-    )
-
-    # base exactly at the budget zeroes the byte branch -> min picks 0.
-    assert (
-        cite_speech_limit(
-            speech_count=500, non_cite_links=60,
-            base_bytes=CITE_PAGE_BUDGET_BYTES,
-        )
-        == 0
-    )
-    # base far enough under a WIDENED byte budget that the byte branch
-    # (>= 170) no longer binds -> the limit IS the link branch
-    # (400-60)//2 = 170. (Under the default 100 KB budget at base 0 the byte
-    # branch is 102400//700 = 146 < 170 — with the worst-case constant the
-    # link branch is only observable past a widened byte budget.)
-    assert (
-        cite_speech_limit(
-            speech_count=500, non_cite_links=60, base_bytes=0,
-            page_budget_bytes=CITE_PAGE_BUDGET_BYTES * 2,
-        )
-        == 170
-    )
-    # Sanity: default budget at base 0 -> the byte branch binds at 146.
-    assert (
-        cite_speech_limit(speech_count=500, non_cite_links=60, base_bytes=0)
-        == (CITE_PAGE_BUDGET_BYTES // 700)
-    )
-
-
-def test_cap_degenerate_zero_when_links_exhausted() -> None:
-    """B >= the link budget => 0 Cite lines (page still renders)."""
-    from hansard_gateway.render.cite import cite_speech_limit
-
-    assert (
-        cite_speech_limit(speech_count=10, non_cite_links=400, base_bytes=0) == 0
-    )
-    assert (
-        cite_speech_limit(speech_count=10, non_cite_links=1000, base_bytes=0) == 0
-    )
-
-
-def test_cap_byte_branch() -> None:
-    """A large est_bytes_per_cite + small headroom reduces the limit by the
-    byte arithmetic floor((page_budget_bytes - base_bytes) / est)."""
-    from hansard_gateway.render.cite import cite_speech_limit
-
-    # base 50 KB, est 500 bytes/cite, 100 KB budget => floor(50*1024/500) = 102.
-    limit = cite_speech_limit(
-        speech_count=500, non_cite_links=0, base_bytes=50 * 1024,
-        page_budget_bytes=100 * 1024, est_bytes_per_cite=500,
-    )
-    assert limit == (100 * 1024 - 50 * 1024) // 500
-    # base over budget => 0.
-    assert (
-        cite_speech_limit(speech_count=5, non_cite_links=0,
-                          base_bytes=100 * 1024 + 1)
-        == 0
-    )
-
-
-def test_cap_is_min_of_speeches_link_and_byte_branches() -> None:
-    from hansard_gateway.render.cite import cite_speech_limit
-
-    # speech_count binds.
-    assert (
-        cite_speech_limit(speech_count=3, non_cite_links=0, base_bytes=0) == 3
-    )
-    # link branch binds (3 // 2 headroom... (400-0)//2=200 > 100 speeches).
-    assert (
-        cite_speech_limit(speech_count=100, non_cite_links=0, base_bytes=0) == 100
-    )
-
-
 # --------------------------------------------------------------------------- #
 # v0.1.7 c8 — the worst-case bound constant (C8-2: demonstrable, O(1))
 # --------------------------------------------------------------------------- #
-
-
-def test_cite_worst_bound_constant_covers_recomputed_block() -> None:
-    """(a) CITE_WORST_BYTES_PER_LINE >= the worst-case rendered Cite block
-    recomputed IN-TEST from the same component bounds the constant assumes:
-    token <= settings.token_max_len, report id <= CITE_REPORT_ID_MAX,
-    fragment "speech-N" <= 10 chars (N <= CITE_SPEECH_MAX), label post-escape
-    <= CITE_LABEL_MAX_CHARS, base URL = settings.public_base_url. The test IS
-    the proof of the bound (pass-2 MAJOR C8-2)."""
-    import html as _html
-    from urllib.parse import quote
-
-    from hansard_gateway.render.cite import (
-        CITE_LABEL_MAX_CHARS,
-        CITE_REPORT_ID_MAX,
-        CITE_SPEECH_MAX,
-        CITE_WORST_BYTES_PER_LINE,
-    )
-
-    token_max = "x" * settings.token_max_len  # the auth shape guard ceiling
-    id_max = "y" * CITE_REPORT_ID_MAX
-    # "speech-9999" is 11 chars at SPEECH_MAX — the amendment log's "<= 10"
-    # was a typo; the 700 B headroom already covers the 11 (worst block
-    # recomputed below with the true length).
-    frag_max = f"speech-{CITE_SPEECH_MAX}"
-    assert len(frag_max) <= 11, "fragment bound assumption broke"
-    # Worst-case label: the truncation in cite_label bounds the SOURCE to
-    # LABEL_MAX chars; the bound's 80 B component assumes a post-escape
-    # rendered length <= 80 B, which holds for the name-shaped speaker text
-    # the corpus actually carries (ASCII names/roles/initials — no escape
-    # expansion at all, per test_cite_labels_bounded_post_escape). This
-    # recomputation mirrors that assumption: 80 ASCII source chars, escaped
-    # (no-op for ASCII) — the maximal in-domain construction.
-    label_src_max = "A" * CITE_LABEL_MAX_CHARS
-    label_escaped_max = _html.escape(label_src_max, quote=False)
-
-    url = (
-        f"{settings.public_base_url.rstrip('/')}/a/{token_max}/report/"
-        f"{quote(id_max, safe='')}#{quote(frag_max, safe='-_')}"
-    )
-    block = (
-        f'<p class="cite">Cite: <a href="{url}">{label_escaped_max}'
-        f'</a><span class="u">{url}</span></p>'
-    )
-    block_bytes = len(block.encode("utf-8"))
-    assert CITE_WORST_BYTES_PER_LINE >= block_bytes, (
-        f"CITE_WORST_BYTES_PER_LINE={CITE_WORST_BYTES_PER_LINE} < recomputed "
-        f"worst-case block {block_bytes} B — the bound is not an upper bound"
-    )
-
-
-def test_no_report_id_exceeds_r_max() -> None:
-    """(b) the CITE_REPORT_ID_MAX ceiling holds on EVERY id in the offline
-    corpus (fixture rows + baseline corpus + the committed JSON/text baseline
-    stems) — the bound is enforced, not assumed. (Upstream-generated ids are
-    charset/length-guarded by report_id.validate_report_id; this pins that the
-    guard's 100-char ceiling is never actually exercised past 64 on real
-    data.)"""
-    import json
-    import sys
-    from pathlib import Path
-
-    _repo = Path(__file__).resolve().parent.parent
-    if str(_repo / "scripts") not in sys.path:
-        sys.path.insert(0, str(_repo / "scripts"))
-    from baseline_corpus import CORPUS, offline_index_rows  # type: ignore
-
-    from hansard_gateway.render.cite import CITE_REPORT_ID_MAX
-
-    ids: list[str] = []
-    ids.extend(row["report_id"] for row in offline_index_rows())
-    ids.extend(row["link_id"] for row in offline_index_rows())
-    ids.extend(entry.path.rsplit("/", 1)[-1] for entry in CORPUS
-               if entry.path.startswith("/report/"))
-    here = Path(__file__).parent
-    for d in ("json_format_baseline", "text_format_baseline",
-              "fixtures/baselines/wave0"):
-        root = here / d
-        if not root.is_dir():
-            continue
-        for f in root.iterdir():
-            if f.name.startswith("report_") and f.suffix in (".json", ".txt"):
-                ids.append(f.name[len("report_"):][: -len(f.suffix)])
-    for f in (here / "fixtures").glob("topic_*.json"):
-        ids.append(f.name.split("_", 1)[-1][: -len(f.suffix)])
-    assert ids, "no report ids found — the bound test is vacuous"
-    for rid in ids:
-        assert len(rid) <= CITE_REPORT_ID_MAX, (
-            f"report id {rid!r} is {len(rid)} chars > CITE_REPORT_ID_MAX "
-            f"{CITE_REPORT_ID_MAX} — raise the ceiling and re-derive the "
-            f"worst-case constant"
-        )
-
-
-def test_cite_labels_bounded_post_escape() -> None:
-    """(c) no rendered Cite label (POST-ESCAPE, as it appears on the page)
-    exceeds the bound's label component: the truncation in
-    :func:`hansard_gateway.render.cite.cite_label` makes it hold by
-    construction — checked on the committed JSON baselines (the real speech
-    populations) AND on a deliberately over-long synthetic speaker."""
-    import html as _html
-    import json
-    from pathlib import Path
-
-    from hansard_gateway.models import Speech
-    from hansard_gateway.render.cite import (
-        CITE_LABEL_MAX_CHARS,
-        PROCEDURAL_LABEL,
-        cite_label,
-    )
-
-    # The real populations: every committed baseline report's speeches.
-    baseline_dir = Path(__file__).parent / "fixtures" / "json_format_baseline"
-    reports = [
-        json.loads(f.read_text(encoding="utf-8"))
-        for f in sorted(baseline_dir.glob("report_*.json"))
-    ]
-    assert reports, "no JSON baselines — the bound test is vacuous"
-    for report in reports:
-        for speech in report["speeches"]:
-            raw = speech["speaker_original"] or PROCEDURAL_LABEL
-            # Mirror Jinja autoescape (the label renders through it).
-            rendered = _html.escape(raw, quote=False).replace(
-                '"', "&#34;").replace("'", "&#39;")
-            # The Cite anchor text's speaker part is truncate(raw) escaped;
-            # the UNTRUNCATED escape is an upper bound on the truncated one.
-            assert len(rendered) <= CITE_LABEL_MAX_CHARS * 6 + 1, (
-                f"{report['report_id']}: rendered label {len(rendered)} B far "
-                f"exceeds the bound's {CITE_LABEL_MAX_CHARS}-char component"
-            )
-    # The construction case: a speaker far past the ceiling truncates to
-    # LABEL_MAX chars INCLUDING the ellipsis (so post-escape <= LABEL_MAX *
-    # worst-escape-fan-out, and in practice == LABEL_MAX for ASCII).
-    long_speech = Speech(
-        sequence=1, speaker_original="z" * (CITE_LABEL_MAX_CHARS + 50),
-        speaker_name=None, speaker_role=None, paragraphs=["x"],
-    )
-    label = cite_label(sequence=1, speech=long_speech)
-    speaker_part = label.split(" — ", 1)[1]
-    assert len(speaker_part) == CITE_LABEL_MAX_CHARS, (
-        f"truncated speaker part {len(speaker_part)} != LABEL_MAX "
-        f"{CITE_LABEL_MAX_CHARS}"
-    )
-    assert label.endswith("…"), "truncation must end with the ellipsis"
-    # Procedural fallback is inside the bound by construction.
-    assert len(PROCEDURAL_LABEL) <= CITE_LABEL_MAX_CHARS
-
-
-def test_cite_cap_conformance_worst_constant() -> None:
-    """(d) cite_speech_limit()'s DEFAULT est input is now the worst-case
-    bound — recompute the conformance against CITE_WORST_BYTES_PER_LINE
-    explicitly (the same function, imported, not re-implemented)."""
-    from hansard_gateway.render.cite import (
-        CITE_WORST_BYTES_PER_LINE,
-        cite_speech_limit,
-    )
-
-    # bill-774 measured inputs (c8-STEP-1, live local container, 260921):
-    # 14 speeches, 21 non-Cite links, base 97372 B.
-    limit_default = cite_speech_limit(
-        speech_count=14, non_cite_links=21, base_bytes=97372,
-    )
-    limit_explicit = cite_speech_limit(
-        speech_count=14, non_cite_links=21, base_bytes=97372,
-        est_bytes_per_cite=CITE_WORST_BYTES_PER_LINE,
-    )
-    assert limit_default == limit_explicit == 7, (
-        f"cap default must equal the worst-constant recompute: "
-        f"default={limit_default} explicit={limit_explicit}"
-    )
-    # The byte branch binds (link branch is (400-21)//2 = 189 > 14 speeches
-    # only if the byte branch allowed >= 14; verify it is the binding one).
-    byte_branch = (100 * 1024 - 97372) // CITE_WORST_BYTES_PER_LINE
-    assert byte_branch < 14, "precondition: the byte branch must bind"
-    assert limit_default == byte_branch
 
 
 # --------------------------------------------------------------------------- #
@@ -372,36 +107,6 @@ def _three_speech_report() -> HansardReport:
     )
 
 
-def test_build_cite_context_under_cap_all_cited() -> None:
-    from hansard_gateway.render.cite import build_cite_context
-
-    urls, labels = build_cite_context(
-        report=_three_speech_report(), token=TEST_TOKEN,
-        non_cite_links=23, base_bytes=0,
-    )
-    base = settings.public_base_url.rstrip("/")
-    assert urls == [
-        f"{base}/a/{TEST_TOKEN}/report/bill-774#speech-{n}" for n in (1, 2, 3)
-    ]
-    assert labels == [
-        "speech 1 — [procedural]",
-        "speech 2 — Ms Kuah Boon Theng (Nominated Member)",
-        "speech 3 — Mr Foo (PPM)",
-    ]
-
-
-def test_build_cite_context_past_cap_is_none() -> None:
-    """Speeches past the cap get None (no Cite line) but keep their id."""
-    from hansard_gateway.render.cite import build_cite_context
-
-    urls, labels = build_cite_context(
-        report=_three_speech_report(), token=TEST_TOKEN,
-        non_cite_links=400, base_bytes=0,  # degenerate: cap = 0
-    )
-    assert urls == [None, None, None]
-    assert labels == [None, None, None]
-
-
 # --------------------------------------------------------------------------- #
 # Task 2 — rendered report page (offline E2E topic fixture, 5 speeches)
 # --------------------------------------------------------------------------- #
@@ -429,17 +134,15 @@ def test_report_speech_ids_present(rendered_report: str) -> None:
 
 
 def test_report_cite_lines_verbatim(rendered_report: str) -> None:
-    """Each Cite href == abs report URL + '#speech-N' and the .u twin carries
-    the SAME string verbatim (a6 amendment 4: the AI discovers it, never
-    constructs or normalizes it)."""
+    """Each Cite line is `Cite speech N (speaker): URL`, with the URL as the
+    link's own text (the AI copies it, never constructs it)."""
     base = settings.public_base_url.rstrip("/")
     for n in (1, 2, 3, 4, 5):
         cite_url = f"{base}/a/{TEST_TOKEN}/report/{E2E_REPORT_ID}#speech-{n}"
         assert f'href="{cite_url}"' in rendered_report, f"missing Cite href {n}"
-        # The verbatim .u twin: the exact URL string inside a span.u.
         assert (
-            f'<span class="u">{cite_url}</span>' in rendered_report
-        ), f"missing verbatim .u twin for {n}"
+            f'<a href="{cite_url}">{cite_url}</a>' in rendered_report
+        ), f"cite link text is not its address for {n}"
 
 
 def test_report_cite_note_present(rendered_report: str) -> None:
@@ -456,105 +159,6 @@ def test_report_target_css_present(rendered_report: str) -> None:
 # --------------------------------------------------------------------------- #
 # E-meas regression (v0.1.8): measure_non_cite_page sees ALL N SPRS lines
 # --------------------------------------------------------------------------- #
-
-
-def test_e_meas_non_cite_page_has_n_sprs_lines() -> None:
-    """E-meas (amendment, pass-1 MAJOR): the pre-Cite measurement render
-    (measure_non_cite_page with speech_cites=[]) must contain exactly N
-    per-speech SPRS lines + N .u twins (N = speech_count).
-
-    Guards against a future conditional that exists only in the final
-    render — if someone wraps the SPRS line in a {% if %} that is false
-    when speech_cites=[], the cap arithmetic silently under-measures the
-    base page and the Cite cap is too generous.
-    """
-    import re
-
-    from hansard_gateway.render.cite import measure_non_cite_page
-    from hansard_gateway.models import HansardReport, Speech
-
-    # Build a multi-speech report (3 speeches) with a known source_url.
-    speeches = [
-        Speech(sequence=1, speaker_original="Alice Tan", speaker_name=None,
-               speaker_role=None, paragraphs=["p1"]),
-        Speech(sequence=2, speaker_original="Bob Ng", speaker_name=None,
-               speaker_role=None, paragraphs=["p2a", "p2b"]),
-        Speech(sequence=3, speaker_original="Carol Lim", speaker_name=None,
-               speaker_role=None, paragraphs=["p3"]),
-    ]
-    report = HansardReport(
-        report_id="bill-999",
-        title="Test Bill",
-        date=date(2026, 1, 1),
-        topic_type="BILLS",
-        source_url="https://sprs.parl.gov.sg/search/#/topic?reportid=bill-999",
-        volume=None, parliament_no=None, session_no=None, sitting_no=None,
-        transcript_sha256="ab" * 32,
-        speeches=speeches,
-    )
-    context: dict[str, Any] = {
-        "report": report,
-        "retrieved": "2026-01-01T00:00:00Z",
-        "date_long": "01 January 2026",
-        "byline": "Hansard report — BILLS",
-        "report_nav": {},
-        "sitting_url": "https://hansard.example.org/a/hg_t/date/2026-01-01",
-        "home_url": "https://hansard.example.org/a/hg_t/",
-        "json_url": "https://hansard.example.org/a/hg_t/report/bill-999?format=json",
-        "text_url": "https://hansard.example.org/a/hg_t/report/bill-999?format=text",
-    }
-    non_cite_links, base_bytes = measure_non_cite_page(
-        template="report.html", token="hg_t", context=context,
-    )
-    # Render the pre-Cite page again to inspect the HTML directly.
-    from hansard_gateway.render import _env, _nav_context
-    from hansard_gateway.render.toc import speaker_label, classify_speaker
-    from hansard_gateway.config import settings as _settings
-
-    env = _env()
-    html = env.get_template("report.html").render(
-        robots="noindex,nofollow,noarchive",
-        referrer="no-referrer",
-        base=_settings.public_base_url.rstrip("/"),
-        token="hg_t",
-        speaker_label=speaker_label,
-        classify_speaker=classify_speaker,
-        **_nav_context("hg_t"),
-        speech_cites=[],
-        cite_note=False,
-        **context,
-    )
-    # Exactly N per-speech SPRS anchors (inside <p class="sp-sprs">).
-    # The footer's provenance SPRS link is NOT in .sp-sprs — scope to the
-    # per-speech line only (the E-meas invariant is about the template's
-    # {% for speech %} loop, not the footer).
-    sprs_blocks = re.findall(
-        r'<p class="sp-sprs">.*?</p>', html, re.DOTALL
-    )
-    assert len(sprs_blocks) == 3, (
-        f"E-meas: expected 3 .sp-sprs blocks in pre-Cite render, got "
-        f"{len(sprs_blocks)}"
-    )
-    for i, block in enumerate(sprs_blocks, 1):
-        assert 'rel="noopener noreferrer"' in block, (
-            f"E-meas: .sp-sprs block {i} missing rel attribute"
-        )
-        assert "sprs.parl.gov.sg" in block, (
-            f"E-meas: .sp-sprs block {i} missing SPRS URL"
-        )
-    # Exactly N .u twins carrying the SPRS URL inside .sp-sprs blocks.
-    sprs_url = "https://sprs.parl.gov.sg/search/#/topic?reportid=bill-999"
-    sprs_twins = re.findall(
-        r'<p class="sp-sprs">.*?<span class="u">' + re.escape(sprs_url)
-        + r'</span>.*?</p>',
-        html, re.DOTALL,
-    )
-    assert len(sprs_twins) == 3, (
-        f"E-meas: expected 3 SPRS .u twins in .sp-sprs blocks, got "
-        f"{len(sprs_twins)}"
-    )
-    # The SPRS anchors must NOT enter the /a/hg_ token-link counter.
-    assert non_cite_links >= 0  # sanity (the counter counts /a/hg_ links only)
 
 
 def test_report_text_format_unchanged(client_with_index: TestClient) -> None:

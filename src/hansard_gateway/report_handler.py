@@ -94,6 +94,7 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
         request: Request,
         report_id: str,
         format: str = "html",
+        part: Optional[int] = None,
         ctx: AuthContext = Depends(require_capability_token),
     ) -> Response:
         """Retrieve ONE Hansard report (a full sitting transcript segment).
@@ -101,7 +102,8 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
         ``report_id`` is either a spec-style id (``037_20041019_S0004_T0023``)
         or a live reportId (``bill-742``). Returns the verbatim transcript —
         speaker by speaker — with a SHA-256 integrity footer. Use
-        ``format=json`` for structured data, ``text`` for plain text.
+        ``format=json`` for structured data, ``text`` for plain text. A long
+        report is read in parts: ``part=N`` returns part N as HTML.
         """
         if format not in _FORMATS:
             return error_responses.build_error_response(
@@ -181,6 +183,18 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
                 render.render_report_format(report=cached, fmt=format, token=ctx.token),
                 fmt=format,
             )
+        if part is not None and not 1 <= part <= len(render.split_report(cached)):
+            return error_responses.build_error_response(
+                status=settings.http_unprocessable,
+                code=error_responses.CODE_INVALID_PARAMETER,
+                fmt="html",
+                token=ctx.token,
+                report_id=report_id,
+                correction_url=render.abs_report_url(
+                    token=ctx.token, link_id=report_id),
+                detail=f"“{report_id}” has no part {part}. The full report "
+                       f"is at the link below.",
+            )
         report_nav = build_report_nav(
             token=ctx.token, report_id=cached.report_id, title=cached.title,
             day_iso=cached.date.isoformat(),
@@ -191,7 +205,7 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
         return HTMLResponse(
             render.render_report(
                 report=cached, token=ctx.token, retrieved=_now_iso(),
-                report_nav=report_nav,
+                report_nav=report_nav, part=part,
             ),
             headers=_PROTECTED_HEADERS,
         )

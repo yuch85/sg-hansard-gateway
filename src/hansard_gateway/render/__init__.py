@@ -19,16 +19,17 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from hansard_gateway.origin import current_base
 from hansard_gateway.models import HansardReport, SearchHit, SearchPage
 from hansard_gateway.config import settings
-from hansard_gateway.render.cite import (
-    build_cite_context,
-    measure_non_cite_page,
-)
 from hansard_gateway.render.urls import abs_report_url  # noqa: F401
+from hansard_gateway.render.parts import (
+    ReportPart,
+    SpeechSlice,
+    clean_paragraph,
+    split_report,
+)
 from hansard_gateway.render.toc import (
     build_toc_entries,
     classify_speaker,
     speaker_label,
-    toc_max,
 )
 # Absolute token-bearing URL builders live in :mod:`.urls` (spec R1/R3/R5);
 # re-exported here so existing imports keep working (plan 27.1-02).
@@ -154,7 +155,6 @@ def _render(template: str, protected: bool, token: Optional[str] = None,
     rule the TOC builder uses — TOC and h3 can never drift).
     """
     context.setdefault("toc_entries", [])
-    context.setdefault("toc_dropped_count", 0)
     env = _env()
     tmpl = env.get_template(template)
     return tmpl.render(
@@ -179,59 +179,64 @@ def render_about() -> str:
     return _render("about.html", protected=False)
 
 
+def _part_links(*, parts: tuple[ReportPart, ...], self_url: str) -> list[dict[str, str]]:
+    """One link per part, naming its speeches and its first speakers."""
+    links = []
+    for part in parts:
+        first, last = part.slices[0].speech, part.slices[-1].speech
+        names = list(dict.fromkeys(
+            speaker_label(speech=s.speech) for s in part.slices
+            if classify_speaker(speaker_original=s.speech.speaker_original
+                                or s.speech.speaker_name) == "mp"
+        ))
+        label = f"Part {part.number}: speeches {first.sequence} to {last.sequence}"
+        if names:
+            label += " (" + ", ".join(names[:4]) + (", and others" if len(names) > 4 else "") + ")"
+        links.append({"label": label, "url": f"{self_url}?part={part.number}"})
+    return links
+
+
 def render_report(*, report: HansardReport, token: str, retrieved: str,
-                  report_nav: Optional[dict[str, Any]] = None) -> str:
+                  report_nav: Optional[dict[str, Any]] = None,
+                  part: Optional[int] = None) -> str:
     """Render a report page (spec §5 contract) with token-preserving links.
 
-    Citation (Phase 27.3 Wave 1): the page is rendered once WITHOUT Cite lines
-    to measure its non-Cite absolute-link count (B) and base byte size, then
-    the cap (``cite.build_cite_context``) is computed from those measurements
-    and the page re-rendered with per-speech Cite context. The cap is applied
-    to the measured whole page (G-A6-2)."""
+    A report too long for one fetch is split by :func:`split_report`. Its full
+    page starts with links to the parts and has no speaker index; with
+    ``part`` the page holds that part only. Every speech has a cite link."""
     self_url = abs_report_url(token=token, link_id=report.report_id)
-    base_context: dict[str, Any] = {
-        "report": report,
-        "retrieved": retrieved,
-        "date_long": date_long(report.date),
-        "byline": _byline_parts(report, date_long=report.date.isoformat()),
-        "report_nav": report_nav or {},
-        "sitting_url": abs_date_url(token=token, day_iso=report.date.isoformat()),
-        "home_url": abs_launcher_url(token=token),
-        "json_url": abs_format_sibling(url=self_url, fmt="json"),
-        "text_url": abs_format_sibling(url=self_url, fmt="text"),
-    }
-    non_cite_links, base_bytes = measure_non_cite_page(
-        template="report.html", token=token, context=base_context,
-    )
-    cite_urls, cite_labels = build_cite_context(
-        report=report, token=token,
-        non_cite_links=non_cite_links, base_bytes=base_bytes,
-    )
-    cite_count = sum(1 for url in cite_urls if url is not None)
-    # Wave 2: the TOC is a machine-surface change (in-page #speech-N
-    # anchors). It is subject to BOTH caps (G-A6-2): the combined
-    # link+byte allocation (toc_max) is computed BEFORE rendering from
-    # the measured pre-Cite page, then the TOC is built CAPPED (M3).
-    toc_limit = toc_max(
-        speech_count=len(report.speeches),
-        non_cite_links=non_cite_links,
-        base_bytes=base_bytes,
-        cite_count=cite_count,
-    )
-    toc_entries = build_toc_entries(
-        report=report, max_entries=toc_limit
-    )
+    parts = split_report(report)
+    long = len(parts) > 1
+    if part is not None:
+        slices = parts[part - 1].slices
+    else:
+        slices = tuple(
+            SpeechSlice(s, 0, len(s.paragraphs))
+            for s in sorted(report.speeches, key=lambda s: s.sequence)
+        )
+    part_url = lambda n: f"{self_url}?part={n}" if part and 1 <= n <= len(parts) else None
     return _render(
         "report.html", protected=True, token=token,
-        speech_cites=list(zip(cite_urls, cite_labels)),
-        cite_note=any(url is not None for url in cite_urls),
-        toc_entries=toc_entries,
-        toc_dropped_count=(
-            len(report.speeches) - len(toc_entries)
-            if toc_limit < len(report.speeches)
-            else 0
-        ),
-        **base_context,
+        report=report,
+        retrieved=retrieved,
+        date_long=date_long(report.date),
+        byline=_byline_parts(report, date_long=report.date.isoformat()),
+        report_nav=report_nav or {},
+        sitting_url=abs_date_url(token=token, day_iso=report.date.isoformat()),
+        home_url=abs_launcher_url(token=token),
+        json_url=abs_format_sibling(url=self_url, fmt="json"),
+        text_url=abs_format_sibling(url=self_url, fmt="text"),
+        slices=slices,
+        part=part,
+        part_count=len(parts),
+        part_links=_part_links(parts=parts, self_url=self_url) if long and part is None else [],
+        prev_part_url=part_url(part - 1) if part else None,
+        next_part_url=part_url(part + 1) if part else None,
+        self_url=self_url,
+        cite_url=lambda sequence: abs_report_url(
+            token=token, link_id=report.report_id, fragment=f"speech-{sequence}"),
+        clean=clean_paragraph,
+        toc_entries=[] if long and part is None else build_toc_entries(slices),
     )
 
 
