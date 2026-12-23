@@ -7,11 +7,9 @@ from typing import Literal, Optional
 
 Stage = Literal["introduction", "second_reading", "third_reading", "other"]
 
-#: Before this day a Bill's reports were all typed "bill"; the report text says
-#: which reading each one is.
-MODERN_FROM = "2012-09-10"
-
-_BILL_TYPES = frozenset({"bill", "bill-intro"})
+#: Up to this day a Bill's later readings were all typed "bill"; the report
+#: text says which reading each one is.
+OLD_THROUGH = "2012-09-10"
 
 #: Procedural markers in the order they are tried when two start together.
 _MARKERS: tuple[tuple[Stage, re.Pattern[str]], ...] = (
@@ -30,18 +28,21 @@ _READ_THIRD = re.compile(r"read a third time", re.IGNORECASE)
 
 
 def is_old_bill(report_type: Optional[str], sitting_date: str) -> bool:
-    return report_type in _BILL_TYPES and sitting_date < MODERN_FROM
+    return report_type == "bill" and sitting_date <= OLD_THROUGH
 
 
 def stage_of(*, report_type: Optional[str], sitting_date: str,
              text: Optional[str]) -> Optional[Stage]:
-    """A modern Bill row is staged by its type. An old Bill row is staged by
-    the earliest procedural marker in its text, or "other"; ``None`` text means
-    the row was never examined. Anything else has no stage."""
-    if report_type not in _BILL_TYPES:
+    """An introduction is typed so. Any other Bill row is a second reading
+    when modern, else staged by the earliest procedural marker in its text, or
+    "other"; ``None`` text means the row was never examined. Anything else has
+    no stage."""
+    if report_type == "bill-intro":
+        return "introduction"
+    if report_type != "bill":
         return None
-    if sitting_date >= MODERN_FROM:
-        return "introduction" if report_type == "bill-intro" else "second_reading"
+    if sitting_date > OLD_THROUGH:
+        return "second_reading"
     if text is None:
         return None
     found = sorted((m.start(), stage) for stage, pattern in _MARKERS

@@ -41,6 +41,9 @@ def test_modern_rows_are_staged_by_type_and_other_rows_not_at_all() -> None:
     assert stage_of(report_type="bill", sitting_date=day, text=None) == "second_reading"
     assert stage_of(report_type="oral-answer", sitting_date=day, text="x") is None
     assert stage_of(report_type="oral-answer", sitting_date="1990-01-01", text="x") is None
+    assert stage_of(report_type="bill-intro", sitting_date="2011-10-17", text=None) == "introduction"
+    assert stage_of(report_type="bill", sitting_date="2012-09-10", text=None) is None
+    assert stage_of(report_type="bill", sitting_date="2012-09-11", text=None) == "second_reading"
 
 
 def _row(report_id, day, rtype, stage=None):
