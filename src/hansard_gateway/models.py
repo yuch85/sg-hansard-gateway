@@ -12,6 +12,15 @@ from datetime import date
 
 
 @dataclass(frozen=True)
+class Locator:
+    """A printed column or page number, in force from ``paragraph`` onward."""
+
+    kind: str
+    number: int
+    paragraph: int
+
+
+@dataclass(frozen=True)
 class Speech:
     """One contiguous run of transcript paragraphs by a single speaker.
 
@@ -25,6 +34,12 @@ class Speech:
     speaker_name: str | None
     speaker_role: str | None
     paragraphs: list[str] = field(default_factory=list)
+    #: "stated" when the page names the speaker, "continued" when the turn
+    #: carries on the previous named speaker, else None.
+    speaker_basis: str | None = None
+    #: Column or page numbers; the first is the one in force where the speech
+    #: starts.
+    locators: tuple[Locator, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -43,6 +58,7 @@ class HansardReport:
     speeches: list[Speech] = field(default_factory=list)
     #: SHA-256 of the normalized transcript, computed by the parser layer (D-16).
     transcript_sha256: str = ""
+    parser_version: str = ""
 
 
 @dataclass(frozen=True)
