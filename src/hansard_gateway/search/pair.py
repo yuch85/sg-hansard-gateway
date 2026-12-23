@@ -9,7 +9,9 @@ normalization hits appended to the authoritative SPRS page, capped at
 
 from __future__ import annotations
 
+import html
 import logging
+import re
 from datetime import date
 from typing import Any, Optional
 
@@ -22,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 #: Human date formats Pair returns (sample: "23 Mar 1972").
 _HUMAN_DATE_FORMATS: tuple[str, ...] = ("%d %b %Y", "%d %B %Y")
+
+_TAGS = re.compile(r"<[^>]*>")
 
 #: Note text when the Pair upstream rejects or fails the request (T-27-19).
 _PAIR_UNAVAILABLE_NOTE = (
@@ -146,6 +150,13 @@ class PairSearchProvider:
         except (TypeError, ValueError):
             return 0
 
+    @staticmethod
+    def _excerpt(snippet: Any) -> Optional[str]:
+        """The snippet as plain text (Pair marks matches with tags)."""
+        if not isinstance(snippet, str):
+            return None
+        return " ".join(html.unescape(_TAGS.sub("", snippet)).split()) or None
+
     def _hit(self, row: dict[str, Any]) -> Optional[SearchHit]:
         """Normalize one Pair searchResults entry (trailing # stripped)."""
         raw_id = row.get("id")
@@ -165,7 +176,7 @@ class PairSearchProvider:
             title=str(title) if title else "(untitled)",
             report_type=row.get("reportTypeEnum") or row.get("reportType"),
             speaker=speaker,
-            excerpt=row.get("snippet") if isinstance(row.get("snippet"), str) else None,
+            excerpt=self._excerpt(row.get("snippet")),
         )
 
     def _unavailable_page(
