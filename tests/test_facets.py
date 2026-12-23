@@ -1,8 +1,8 @@
-"""Tests for the six facet index routes (Phase 27.1 wave 2, spec §4.3).
+"""Tests for the facet index routes (Phase 27.1 wave 2, spec §4.3).
 
-Covers: /years, /year/{yyyy}, /members, /members/{letter}, /bills,
-/bills/{letter} — all served from the local index (no upstream), finished
-token-bearing links, 422-with-navigation on bad input, the max-age=300
+Covers: /years, /year/{yyyy}, /members, /members/{letter} (the Bill routes
+are in test_bill_pages.py) — all served from the local index (no upstream),
+finished token-bearing links, 422-with-navigation on bad input, the max-age=300
 header, and the form/script/iframe ban.
 """
 
@@ -98,8 +98,8 @@ def test_member_letter_finished_speaker_links(client_with_index: TestClient) -> 
     assert TEST_TOKEN in parsed.path
 
 
-def test_members_and_bills_letter_counts(client_with_index: TestClient, index) -> None:
-    """The letter-grid counts match the index's per-letter term counts."""
+def test_members_letter_counts(client_with_index: TestClient, index) -> None:
+    """The letter-grid counts match the index's per-letter member counts."""
     body = client_with_index.get(f"/a/{TEST_TOKEN}/members").text
     # 't' has one fixture member (Tan Chun Seng).
     t_url = f"{_base()}/a/{TEST_TOKEN}/members/t"
@@ -111,31 +111,6 @@ def test_members_and_bills_letter_counts(client_with_index: TestClient, index) -
     assert re.search(
         r'href="' + re.escape(a_url) + r'".*?— 0 member', body, re.S
     )
-
-
-# --- /bills + /bills/{letter} ---------------------------------------------
-
-
-def test_bills_lists_26_letter_links(client_with_index: TestClient) -> None:
-    """/bills lists exactly 26 a-z letter links with counts."""
-    body = client_with_index.get(f"/a/{TEST_TOKEN}/bills").text
-    for letter in _LETTERS:
-        assert f"/a/{TEST_TOKEN}/bills/{letter}" in body, letter
-    links = set(re.findall(rf'/a/{TEST_TOKEN}/bills/([a-z])"', body))
-    assert links == set(_LETTERS)
-    assert "bills" in body
-
-
-def test_bill_letter_finished_q_links(client_with_index: TestClient) -> None:
-    """/bills/h lists fixture bill terms as finished ?q= search URLs."""
-    body = client_with_index.get(f"/a/{TEST_TOKEN}/bills/h").text
-    assert "Health Information" in body
-    m = re.search(r'href="([^"]*?/search\?q=[^"]*)"', body)
-    assert m, "no ?q= finished link found"
-    parsed = urlparse(m.group(1))
-    qs = parse_qs(parsed.query)
-    assert qs["q"][0] == "Health Information"
-    assert TEST_TOKEN in parsed.path
 
 
 # --- 422 with navigation ---------------------------------------------------

@@ -9,9 +9,12 @@ the templates never construct a URL. The R2 visible-URL twin (``<span class
 
 from __future__ import annotations
 
+from hansard_gateway.index.catalogue import BillPage, IndexedReport, reading_label
 from hansard_gateway.index.queries import ALPHABET
 from hansard_gateway.render.urls import (
+    abs_bill_url,
     abs_bills_url,
+    abs_report_url,
     abs_date_url,
     abs_format_sibling,
     abs_launcher_url,
@@ -20,6 +23,61 @@ from hansard_gateway.render.urls import (
     abs_search_url,
     abs_years_url,
 )
+
+
+#: Rows a Bill page shows: the best-first list, then the passage groups. Both
+#: fit the page budgets for the longest Bill (125 reports); a longer one says so.
+_RANKED_ROWS = 20
+_PASSAGE_ROWS = 100
+
+
+def _bill_row(report: IndexedReport, token: str) -> dict[str, str]:
+    return {
+        "title": report.title,
+        "date": report.sitting_date,
+        "reading": reading_label(report),
+        "id": report.link_id,
+        "url": abs_report_url(token=token, link_id=report.link_id),
+    }
+
+
+def render_bill(*, page: BillPage, slug: str, token: str) -> str:
+    """Render one Bill page (spec §4.3): the best-first reports, then every
+    passage, then the Bills of the same parent name."""
+    budget = _PASSAGE_ROWS
+    groups = []
+    for passage in page.passages:
+        shown = passage.reports[:budget]
+        if not shown:
+            break
+        budget -= len(shown)
+        groups.append({
+            "title": passage.title,
+            "first": passage.reports[0].sitting_date,
+            "last": passage.reports[-1].sitting_date,
+            "rows": [_bill_row(r, token) for r in shown],
+        })
+    page_url = abs_bill_url(token=token, slug=slug)
+    context = {
+        "token": token,
+        "title": page.title,
+        "total": len(page.ranked),
+        "ranked": [_bill_row(r, token) for r in page.ranked[:_RANKED_ROWS]],
+        "groups": groups,
+        "unlisted": len(page.ranked) - (_PASSAGE_ROWS - budget),
+        "related": [
+            {"title": e.title, "count": e.count,
+             "url": abs_bill_url(token=token, slug=e.slug)}
+            for e in page.related
+        ],
+        "search_url": abs_search_url(token=token, query=page.title),
+        "letter_url": abs_bills_url(token=token, letter=slug[0]),
+        "bills_url": abs_bills_url(token=token),
+        "launcher_url": abs_launcher_url(token=token),
+        "json_url": abs_format_sibling(url=page_url, fmt="json"),
+        "text_url": abs_format_sibling(url=page_url, fmt="text"),
+    }
+    return _pkg_render("bill.html", protected=True, **context)
 
 
 def render_launcher(

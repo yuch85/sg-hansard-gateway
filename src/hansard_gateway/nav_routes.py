@@ -7,7 +7,7 @@ token gating from the shared protected router's dependency — the invalid-token
 404 stays byte-identical because the gate rejects before any handler runs.
 
 Index-only pages carry ``Cache-Control: private, max-age=300`` (the OQ1
-header split; content routes keep no-store). The six facet routes live in
+header split; content routes keep no-store). The facet routes live in
 :mod:`facet_routes` (300-LOC split) and are mounted by the same main.py call.
 """
 
@@ -152,7 +152,7 @@ def register_nav_routes(
     protected: APIRouter, *, cfg: Settings, index: IndexService
 ) -> None:
     """Mount the launcher ("" and "/") and /nav/{prefix} on the shared
-    protected router (auth gate already applied). The six facet routes are
+    protected router (auth gate already applied). The facet routes are
     mounted separately by :func:`facet_routes.register_facet_routes`."""
 
     async def launcher_handler(

@@ -90,11 +90,17 @@ def abs_members_url(*, token: str, letter: str = "") -> str:
     return f"{_base()}/a/{token}/members"
 
 
-def abs_bills_url(*, token: str, letter: str = "") -> str:
-    """Absolute, token-bearing URL for /bills or /bills/{letter}."""
-    if letter:
-        return f"{_base()}/a/{token}/bills/{quote(letter, safe='')}"
-    return f"{_base()}/a/{token}/bills"
+def abs_bills_url(*, token: str, letter: str = "", page: int = 1) -> str:
+    """Absolute, token-bearing URL for /bills or /bills/{letter}[?page=N]."""
+    if not letter:
+        return f"{_base()}/a/{token}/bills"
+    suffix = f"?page={page}" if page > 1 else ""
+    return f"{_base()}/a/{token}/bills/{quote(letter, safe='')}{suffix}"
+
+
+def abs_bill_url(*, token: str, slug: str) -> str:
+    """Absolute, token-bearing URL for one Bill page."""
+    return f"{_base()}/a/{token}/bill/{quote(slug, safe='')}"
 
 
 def abs_launcher_url(*, token: str, fmt: str = "") -> str:
