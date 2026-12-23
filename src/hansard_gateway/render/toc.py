@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from hansard_gateway.models import HansardReport, Speech
+from hansard_gateway.sprs.names import display_name
 
 #: The anchor text for a speech with no speaker name (procedural turn) —
 #: the ONE source for the TOC label AND the speech h3 (re-exported by
@@ -76,9 +77,9 @@ class TocEntry:
 
 def speaker_label(*, speech: Speech) -> str:
     """The ONE source for a speech's display name (TOC label AND the speech
-    h3 — the two can never drift): the verbatim ``speaker_original`` or the
-    procedural placeholder."""
-    return speech.speaker_original or PROCEDURAL_LABEL
+    h3 — the two can never drift): the printed label, completed with the
+    name when the label lacks it, or the procedural placeholder."""
+    return display_name(speech) or PROCEDURAL_LABEL
 
 
 def classify_speaker(*, speaker_original: str | None) -> str:
@@ -95,6 +96,16 @@ def classify_speaker(*, speaker_original: str | None) -> str:
     ):
         return TOC_SPEAKER_CLASS_SPEAKER
     return TOC_SPEAKER_CLASS_MP
+
+
+def speech_class(speech: Speech) -> str:
+    """The visual class of a turn, from its printed label or, failing that,
+    the name or role read for it (a continued turn has no printed label)."""
+    return classify_speaker(
+        speaker_original=speech.speaker_original
+        or speech.speaker_name
+        or speech.speaker_role
+    )
 
 
 def _preview_of(paragraph: str) -> str:
@@ -133,9 +144,7 @@ def build_toc_entries(
                 sequence=speech.sequence,
                 speaker_label=speaker_label(speech=speech),
                 preview=_preview_of(first),
-                speaker_class=classify_speaker(
-                    speaker_original=speech.speaker_original
-                ),
+                speaker_class=speech_class(speech),
             )
         )
     return entries
