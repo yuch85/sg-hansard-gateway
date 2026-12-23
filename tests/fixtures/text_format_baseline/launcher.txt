@@ -46,6 +46,7 @@ Common topics:
 - Fisheries and Marine Policy (2 reports)
 - Government Accounting and Audit (2 reports)
 - Health Information (2 reports)
+  bill: https://hansard.example.org/a/hg_testvalidtoken0123456789abcdef/bill/health-information
 - Tan Chun Seng (2 reports)
 - Alice Tan (1 reports)
 - Data Protection and Cybersecurity (1 reports)

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import APIRouter, Depends, Response
 from fastapi.responses import HTMLResponse, PlainTextResponse
@@ -26,6 +26,7 @@ from hansard_gateway.render.recovery_links import corrected_form_for_422
 from hansard_gateway.config import Settings, settings
 from hansard_gateway.index.loader import IndexService
 from hansard_gateway.render.urls import (
+    abs_bill_url,
     abs_format_sibling,
     abs_launcher_url,
     abs_nav_url,
@@ -103,7 +104,13 @@ def _assemble_nav(
     )
 
 
-def _nav_json(page: _NavPage, *, token: str) -> str:
+def _bill_url(token: str, slug: Optional[str]) -> dict[str, str]:
+    """The ``bill_url`` key of a term that is a Bill with a page of its own."""
+    return {"bill_url": abs_bill_url(token=token, slug=slug)} if slug else {}
+
+
+def _nav_json(page: _NavPage, *, token: str,
+              bill_slug: Callable[[str], Optional[str]]) -> str:
     """?format=json: {prefix, total, terms, children} — every *_url absolute
     and token-bearing (spec §4.2)."""
     import json
@@ -117,6 +124,7 @@ def _nav_json(page: _NavPage, *, token: str) -> str:
                 "kind": t[1],
                 "doc_count": t[2],
                 "search_url": abs_search_url(token=token, query=t[0]),
+                **_bill_url(token, bill_slug(t[0]) if t[1] == "bill" else None),
             }
             for t in page.terms
         ],
@@ -132,14 +140,17 @@ def _nav_json(page: _NavPage, *, token: str) -> str:
     return json.dumps(data, indent=2)
 
 
-def _nav_text(page: _NavPage, *, token: str) -> str:
+def _nav_text(page: _NavPage, *, token: str,
+              bill_slug: Callable[[str], Optional[str]]) -> str:
     """?format=text: a plain-text listing (prefix, total, one line per term
     and child) with the finished URLs printed (R2 applies to HTML; text
     carries the same data)."""
     lines = [f"Prefix: {page.prefix}", f"Terms: {len(page.terms)}", ""]
-    for surface, _kind, doc_count, _f, _l in page.terms:
+    for surface, kind, doc_count, _f, _l in page.terms:
         lines.append(f"- {surface} ({doc_count} reports)")
         lines.append(f"  url: {abs_search_url(token=token, query=surface)}")
+        if kind == "bill" and (slug := bill_slug(surface)):
+            lines.append(f"  bill: {abs_bill_url(token=token, slug=slug)}")
     lines.append("")
     lines.append(f"Narrow further: {len(page.children)} children")
     for child, n_terms, _gc, _gc_n in page.children:
@@ -167,12 +178,14 @@ def register_nav_routes(
         letter_counts = index.letter_counts()
         common_terms = index.common_terms(cfg.common_topics_n)
         recent_sittings = index.recent_sittings(cfg.recent_sittings_n)
+        bill_slug = index.catalogue.bill_slug
         if format == "json":
             return _launcher_json(
                 ctx.token,
                 letter_counts=letter_counts,
                 common_terms=common_terms,
                 recent_sittings=recent_sittings,
+                bill_slug=bill_slug,
             )
         if format == "text":
             return _launcher_text(
@@ -180,6 +193,7 @@ def register_nav_routes(
                 letter_counts=letter_counts,
                 common_terms=common_terms,
                 recent_sittings=recent_sittings,
+                bill_slug=bill_slug,
             )
         return HTMLResponse(
             render.render_launcher(
@@ -187,6 +201,7 @@ def register_nav_routes(
                 letter_counts=letter_counts,
                 common_terms=common_terms,
                 recent_sittings=recent_sittings,
+                bill_slug=bill_slug,
             ),
             headers=_INDEX_HEADERS,
         )
@@ -214,18 +229,20 @@ def register_nav_routes(
             return _bad_request(fmt=format, token=ctx.token,
                                 correction_url=correction, detail=detail)
         page = _assemble_nav(prefix, index=index)
+        bill_slug = index.catalogue.bill_slug
         if format == "json":
             return Response(
-                content=_nav_json(page, token=ctx.token),
+                content=_nav_json(page, token=ctx.token, bill_slug=bill_slug),
                 media_type="application/json",
                 headers=_INDEX_HEADERS,
             )
         if format == "text":
             return PlainTextResponse(
-                _nav_text(page, token=ctx.token), headers=_INDEX_HEADERS,
+                _nav_text(page, token=ctx.token, bill_slug=bill_slug),
+                headers=_INDEX_HEADERS,
             )
         return HTMLResponse(
-            render.render_nav(page=page, token=ctx.token),
+            render.render_nav(page=page, token=ctx.token, bill_slug=bill_slug),
             headers=_INDEX_HEADERS,
         )
 
@@ -234,8 +251,9 @@ def _launcher_json(
     token: str,
     *,
     letter_counts: dict[str, int],
-    common_terms: list[tuple[str, int]],
+    common_terms: list[tuple[str, int, str]],
     recent_sittings: list[str],
+    bill_slug: Callable[[str], Optional[str]],
 ) -> Response:
     """The launcher as ?format=json (R9 sibling data, spec §4.1)."""
     import json
@@ -251,8 +269,9 @@ def _launcher_json(
         ],
         "common_topics": [
             {"surface": s, "doc_count": n,
-             "search_url": abs_search_url(token=token, query=s)}
-            for s, n in common_terms
+             "search_url": abs_search_url(token=token, query=s),
+             **_bill_url(token, bill_slug(s) if kind == "bill" else None)}
+            for s, n, kind in common_terms
         ],
         "recent_sittings": [
             {"date": d, "url": abs_date_url(token=token, day_iso=d)}
@@ -275,8 +294,9 @@ def _launcher_text(
     token: str,
     *,
     letter_counts: dict[str, int],
-    common_terms: list[tuple[str, int]],
+    common_terms: list[tuple[str, int, str]],
     recent_sittings: list[str],
+    bill_slug: Callable[[str], Optional[str]],
 ) -> Response:
     """The launcher as ?format=text (R9 sibling data, spec §4.1)."""
     lines = ["Singapore Hansard Gateway — navigation", ""]
@@ -285,8 +305,10 @@ def _launcher_text(
         lines.append(f"- {c} — {n} topics")
     lines.append("")
     lines.append("Common topics:")
-    for surface, doc_count in common_terms:
+    for surface, doc_count, kind in common_terms:
         lines.append(f"- {surface} ({doc_count} reports)")
+        if kind == "bill" and (slug := bill_slug(surface)):
+            lines.append(f"  bill: {abs_bill_url(token=token, slug=slug)}")
     lines.append("")
     lines.append("Recent sittings:")
     for day in recent_sittings:

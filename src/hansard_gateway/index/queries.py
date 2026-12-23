@@ -81,13 +81,14 @@ def letter_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return counts
 
 
-def common_terms(conn: sqlite3.Connection, n: int) -> list[tuple[str, int]]:
-    """Top-``n`` terms by doc_count: (surface, doc_count)."""
+def common_terms(conn: sqlite3.Connection, n: int) -> list[tuple[str, int, str]]:
+    """Top-``n`` terms by doc_count: (surface, doc_count, kind)."""
     cur = conn.execute(
-        "SELECT surface, doc_count FROM term ORDER BY doc_count DESC, surface ASC LIMIT ?",
+        "SELECT surface, doc_count, kind FROM term "
+        "ORDER BY doc_count DESC, surface ASC LIMIT ?",
         (n,),
     )
-    return [(row[0], row[1]) for row in cur.fetchall()]
+    return [(row[0], row[1], row[2]) for row in cur.fetchall()]
 
 
 def recent_sittings(conn: sqlite3.Connection, n: int) -> list[str]:
@@ -222,17 +223,6 @@ def members_letter(conn: sqlite3.Connection, letter: str) -> list[tuple[str, int
     cur = conn.execute(
         "SELECT surface, doc_count FROM term "
         "WHERE kind = 'speaker' AND lower(substr(surface, 1, 1)) = lower(?) "
-        "ORDER BY doc_count DESC, surface ASC",
-        (letter,),
-    )
-    return [(row[0], row[1]) for row in cur.fetchall()]
-
-
-def bills_letter(conn: sqlite3.Connection, letter: str) -> list[tuple[str, int]]:
-    """Distinct bill terms starting with ``letter``: (surface, doc_count)."""
-    cur = conn.execute(
-        "SELECT surface, doc_count FROM term "
-        "WHERE kind = 'bill' AND lower(substr(surface, 1, 1)) = lower(?) "
         "ORDER BY doc_count DESC, surface ASC",
         (letter,),
     )

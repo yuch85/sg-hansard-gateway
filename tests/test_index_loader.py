@@ -38,7 +38,6 @@ def test_missing_path_empty_state(tmp_path: Path) -> None:
         assert svc.years() == []
         assert svc.sittings_in_year("2025") == []
         assert svc.members_letter("t") == []
-        assert svc.bills_letter("h") == []
     finally:
         svc.close()
 

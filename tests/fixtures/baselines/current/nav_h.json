@@ -5,7 +5,7 @@
     "https://hansard.example.org/a/hg_…/years",
     "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
-    "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+    "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
@@ -49,7 +49,7 @@
     "https://hansard.example.org/a/hg_…/years",
     "https://hansard.example.org/a/hg_…/members",
     "https://hansard.example.org/a/hg_…/bills",
-    "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+    "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill",
     "https://hansard.example.org/a/hg_…/search?q=Health%20Information%20Bill%20%28Amendment%20No.%202%29",
     "https://hansard.example.org/a/hg_…/search?q=Heng%20Chee%20How",
@@ -92,7 +92,7 @@
       "u_index": 19
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
       "u_twin": true,
       "u_index": 5
     },
@@ -181,5 +181,5 @@
       "https://hansard.example.org/a/hg_…/nav/h?format=text"
     ]
   },
-  "byte_size": 13686
+  "byte_size": 13674
 }

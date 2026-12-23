@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,6 +61,11 @@ def make_client(tmp_path):
 
 def _get(client: TestClient, path: str, token: str = TEST_TOKEN):
     return client.get(f"/a/{token}{path}")
+
+
+def _local(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.path}?{parts.query}" if parts.query else parts.path
 
 
 def _paths(html: str, token: str = TEST_TOKEN) -> list[str]:
@@ -191,3 +197,45 @@ def test_the_longest_pages_fit_both_budgets_with_a_production_token(make_client,
             + [_row(f"a{i}", "2020-01-01", f"Alpha {i:03d} Bill") for i in range(130)])
     size, links, chars = _budget(make_client(rows, LONG_TOKEN), path)
     assert size <= 100_000 and links <= 400 and chars <= WINDOW, (size, links, chars)
+
+
+def test_a_bill_term_links_to_its_page_and_other_terms_keep_their_search_link(make_client) -> None:
+    rows = [_row("a", "2020-01-01", "Foo (Amendment) Bill"),
+            _row("b", "2020-01-02", "Foo (Amendment) Bill"),
+            _row("q", "2020-01-03", "Quux Bill", "oral-answer"),
+            _row("t", "2020-01-03", "Foobar Policy", "oral-answer")]
+    client = make_client(rows)
+    terms = {t["surface"]: t for t in _get(client, "/nav/f?format=json").json()["terms"]}
+    foo = terms["Foo"]
+    assert foo["kind"] == "bill" and foo["bill_url"].endswith(f"/a/{TEST_TOKEN}/bill/foo")
+    assert "bill_url" not in terms["Foobar Policy"]
+    html = _get(client, "/nav/f").text
+    assert "/bill/foo" in _paths(html)
+    assert "/search?q=Foobar%20Policy" in _paths(html)
+    assert f"bill: {foo['bill_url']}" in _get(client, "/nav/f?format=text").text
+
+
+def test_every_ladder_and_launcher_bill_term_opens_a_page_or_a_search(make_client) -> None:
+    rows = [_row("a", "2020-01-01", "Foo (Amendment) Bill"),
+            _row("b", "2021-01-01", "Quux Bill", "oral-answer"),
+            _row("c", "2021-01-02", "Quux Bill", "oral-answer"),
+            _row("d", "2022-01-01", "Zed Bill"),
+            _row("e", "2022-01-01", "Zed Bill", "bill-intro")]
+    client = make_client(rows)
+    launcher = _get(client, "/?format=json").json()
+    terms = list(launcher["common_topics"])
+    for letter in launcher["letters"]:
+        if letter["n_terms"]:
+            terms += client.get(_local(letter["url"]) + "?format=json").json()["terms"]
+    bills = [t for t in terms if t.get("kind", "bill") == "bill"]
+    assert {t["surface"] for t in bills} >= {"Foo", "Quux", "Zed"}
+    opened = searched = 0
+    for term in bills:
+        if "bill_url" in term:
+            response = client.get(_local(term["bill_url"]))
+            assert response.status_code == 200 and _report_ids(response.text), term
+            opened += 1
+        else:
+            assert "/search?q=" in term["search_url"]
+            searched += 1
+    assert opened and searched

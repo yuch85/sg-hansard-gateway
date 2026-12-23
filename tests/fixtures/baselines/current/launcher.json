@@ -47,7 +47,7 @@
     "https://hansard.example.org/a/hg_…/search?q=Economic%20Recovery%20and%20Jobs",
     "https://hansard.example.org/a/hg_…/search?q=Fisheries%20and%20Marine%20Policy",
     "https://hansard.example.org/a/hg_…/search?q=Government%20Accounting%20and%20Audit",
-    "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+    "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Tan%20Chun%20Seng",
     "https://hansard.example.org/a/hg_…/search?q=Alice%20Tan",
     "https://hansard.example.org/a/hg_…/search?q=Data%20Protection%20and%20Cybersecurity",
@@ -193,7 +193,7 @@
     "https://hansard.example.org/a/hg_…/search?q=Economic%20Recovery%20and%20Jobs",
     "https://hansard.example.org/a/hg_…/search?q=Fisheries%20and%20Marine%20Policy",
     "https://hansard.example.org/a/hg_…/search?q=Government%20Accounting%20and%20Audit",
-    "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+    "https://hansard.example.org/a/hg_…/bill/health-information",
     "https://hansard.example.org/a/hg_…/search?q=Tan%20Chun%20Seng",
     "https://hansard.example.org/a/hg_…/search?q=Alice%20Tan",
     "https://hansard.example.org/a/hg_…/search?q=Data%20Protection%20and%20Cybersecurity",
@@ -455,7 +455,7 @@
       "u_index": 46
     },
     {
-      "href": "https://hansard.example.org/a/hg_…/search?q=Health%20Information",
+      "href": "https://hansard.example.org/a/hg_…/bill/health-information",
       "u_twin": true,
       "u_index": 47
     },
@@ -587,5 +587,5 @@
     ],
     "text": []
   },
-  "byte_size": 26209
+  "byte_size": 26197
 }

@@ -9,18 +9,21 @@ the templates never construct a URL. The R2 visible-URL twin (``<span class
 
 from __future__ import annotations
 
+from typing import Callable, Optional
+
 from hansard_gateway.index.catalogue import BillPage, IndexedReport, reading_label
 from hansard_gateway.index.queries import ALPHABET
 from hansard_gateway.render.urls import (
     abs_bill_url,
     abs_bills_url,
-    abs_report_url,
     abs_date_url,
     abs_format_sibling,
     abs_launcher_url,
     abs_members_url,
     abs_nav_url,
+    abs_report_url,
     abs_search_url,
+    abs_term_url,
     abs_years_url,
 )
 
@@ -84,8 +87,9 @@ def render_launcher(
     *,
     token: str,
     letter_counts: dict[str, int],
-    common_terms: list[tuple[str, int]],
+    common_terms: list[tuple[str, int, str]],
     recent_sittings: list[str],
+    bill_slug: Callable[[str], Optional[str]],
 ) -> str:
     """Render the launcher departure board (spec §4.1) — form-free, all 8
     sections in order, every link absolute + token-bearing with the R2
@@ -97,7 +101,8 @@ def render_launcher(
         "common_terms": common_terms,
         "recent_sittings": recent_sittings,
         "nav_url": lambda c: abs_nav_url(token=token, prefix=c),
-        "search_url": lambda s: abs_search_url(token=token, query=s),
+        "term_url": lambda s, kind: abs_term_url(
+            token=token, surface=s, kind=kind, bill_slug=bill_slug),
         "date_url": lambda d: abs_date_url(token=token, day_iso=d),
         "years_url": abs_years_url(token=token),
         "members_url": abs_members_url(token=token),
@@ -108,7 +113,8 @@ def render_launcher(
     return _pkg_render("launcher.html", protected=True, **context)
 
 
-def render_nav(*, page, token: str) -> str:
+def render_nav(*, page, token: str,
+               bill_slug: Callable[[str], Optional[str]]) -> str:
     """Render one prefix-ladder page (spec §4.2) — Blocks A/B/C with the
     depth-5 / cap rules applied by the route, every href built by the
     abs_*_url helpers with the request token (R1/R3) + the R2 visible-URL
@@ -132,7 +138,8 @@ def render_nav(*, page, token: str) -> str:
         ],
         "truncated": page.truncated,
         "nav_url": lambda p: abs_nav_url(token=token, prefix=p),
-        "search_url": lambda s: abs_search_url(token=token, query=s),
+        "term_url": lambda s, kind: abs_term_url(
+            token=token, surface=s, kind=kind, bill_slug=bill_slug),
         "up_url": (
             abs_nav_url(token=token, prefix=prefix[:-1])
             if len(prefix) > 1 else None
