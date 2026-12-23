@@ -19,6 +19,7 @@ import httpx
 
 from hansard_gateway.config import Settings
 from hansard_gateway.models import SearchHit, SearchPage
+from hansard_gateway.search.sprs import EXCERPT_MAX_CHARS
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +156,8 @@ class PairSearchProvider:
         """The snippet as plain text (Pair marks matches with tags)."""
         if not isinstance(snippet, str):
             return None
-        return " ".join(html.unescape(_TAGS.sub("", snippet)).split()) or None
+        text = " ".join(html.unescape(_TAGS.sub("", snippet)).split())
+        return text[:EXCERPT_MAX_CHARS] or None
 
     def _hit(self, row: dict[str, Any]) -> Optional[SearchHit]:
         """Normalize one Pair searchResults entry (trailing # stripped)."""

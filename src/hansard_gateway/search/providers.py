@@ -67,7 +67,8 @@ def page_note(*, sweep: Sweep, ranked: Ranked, page: int, page_count: int) -> Op
     """The notes that explain this page (None when there is nothing to say)."""
     notes = []
     if page == 1 and ranked.pinned:
-        notes.append(_PINNED_NOTE.format(n=ranked.pinned))
+        notes.append(_PINNED_NOTE.format(
+            n=min(ranked.pinned, ranked.first_page)))
     if sweep.truncated:
         notes.append(_TRUNCATED_NOTE.format(n=len(sweep.rows), total=sweep.total))
     if page_count and page > page_count:

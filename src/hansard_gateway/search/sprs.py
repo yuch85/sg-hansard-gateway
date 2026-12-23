@@ -40,7 +40,7 @@ _DATES_SPRS3 = "%d-%m-%Y"
 _VERSION_SPRS3 = "sprs3"
 
 #: Bounded length for the excerpt surfaced in search results.
-_EXCERPT_MAX = 300
+EXCERPT_MAX_CHARS = 300
 
 
 def parse_sitting_date(*, version: Optional[str], value: Optional[str]) -> date | None:
@@ -88,7 +88,7 @@ def normalize_row(row: dict[str, Any]) -> SearchHit:
     content = row.get("reportContent")
     excerpt: Optional[str] = None
     if isinstance(content, str) and content.strip():
-        excerpt = " ".join(content.split())[:_EXCERPT_MAX]
+        excerpt = " ".join(content.split())[:EXCERPT_MAX_CHARS]
     return SearchHit(
         report_id=report_id,
         link_id=link_id,

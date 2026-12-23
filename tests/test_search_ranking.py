@@ -250,3 +250,22 @@ def test_an_undated_search_reaches_the_first_sittings(make_client) -> None:
         respx.post(PAIR).respond(201, json={"searchResults": []})
         hits = client.get(f"/a/{TEST_TOKEN}/search?q=smallholders&format=json").json()["hits"]
     assert [h["link_id"] for h in hits] == ["012_19551109_S0002_T0003"]
+
+
+def test_a_row_with_a_broken_date_does_not_break_search(make_client) -> None:
+    client = make_client([_index_row("bill-1", "2020-01-06", BILL),
+                          _index_row("bill-2", "2020-13-45", BILL)])
+    response = _search(client, "q=Income+Tax+(Amendment)+Bill&format=json", [])
+    assert [h["link_id"] for h in response.json()["hits"]] == ["bill-1"]
+
+
+def test_long_pair_excerpts_are_cut(make_client) -> None:
+    pair = [{"id": "motion-1", "title": "Motion", "date": "6 Jan 2020", "snippet": "word " * 900}]
+    response = _search(make_client([]), "q=word&format=json", [], pair=pair)
+    assert len(response.json()["hits"][0]["excerpt"]) <= 300
+
+
+def test_the_title_note_counts_only_reports_on_the_page(make_client) -> None:
+    rows = [_index_row(f"motion-{n}", f"2020-01-{n % 28 + 1:02d}", "Adjournment", "motion")
+            for n in range(80)]
+    assert "The first 50 results carry the title" in _search(make_client(rows), "q=adjournment", []).text
