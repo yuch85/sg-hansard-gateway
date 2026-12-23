@@ -32,6 +32,7 @@ from hansard_gateway.render.recovery_links import (
 from hansard_gateway.search.pair import PairSearchProvider
 from hansard_gateway.search.sprs import SprsSearchProvider, normalize_row
 from hansard_gateway.sprs.client import SprsClient, UpstreamError
+from hansard_gateway.sprs.payload import SPRS3_BOUNDARY_ISO
 
 #: The module logger (upstream failures are logged, never silent).
 _LOG = logging.getLogger(__name__)
@@ -188,6 +189,36 @@ async def run_search(
         await asyncio.wait([pair_task])
         await sprs_client.aclose()
         await pair_http.aclose()
+
+
+def _settled_sitting(*, index, sitting: date) -> list[SearchHit]:
+    """One sitting's TOC from the local index ([] unless it is complete)."""
+    return [
+        SearchHit(report_id=report_id, link_id=link_id, date=sitting,
+                  title=title or "(untitled)", report_type=report_type,
+                  speaker=speaker, excerpt=None)
+        for report_id, link_id, title, report_type, speaker
+        in index.sitting_reports(
+            sitting.isoformat(), settings.date_index_min_crawl_lag_days)
+    ]
+
+
+async def sitting_toc(
+    *, index, gate: RateGate, ctx: AuthContext, sitting: date
+) -> tuple[Optional[list[SearchHit]], bool]:
+    """One sitting's TOC as (hits, cacheable); hits is None on failure.
+
+    The index serves settled sittings. Rows up to the sprs3 boundary carry an
+    excerpt that the index does not hold, so for those it only stands in,
+    uncached, while SPRS is failing.
+    """
+    settled = _settled_sitting(index=index, sitting=sitting)
+    if settled and sitting.isoformat() > SPRS3_BOUNDARY_ISO:
+        return settled, True
+    hits = await sweep_sitting(gate=gate, ctx=ctx, sitting=sitting)
+    if hits is None:
+        return settled or None, False
+    return hits, True
 
 
 async def sweep_sitting(

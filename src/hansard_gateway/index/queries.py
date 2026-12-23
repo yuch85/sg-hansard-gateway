@@ -147,6 +147,26 @@ def reports_for_sitting(
     return [(row[0], row[1]) for row in cur.fetchall()]
 
 
+def sitting_reports(
+    conn: sqlite3.Connection, day: str, min_crawl_lag_days: int
+) -> list[tuple[str, str, str, Optional[str], Optional[str]]]:
+    """(report_id, link_id, title, report_type, speaker) for one sitting, in
+    SPRS order (the crawl's insertion order).
+
+    Empty unless the sitting was last crawled at least ``min_crawl_lag_days``
+    after it sat: SPRS may still have been adding reports to an earlier crawl.
+    """
+    cur = conn.execute(
+        "SELECT r.report_id, r.link_id, r.title, r.report_type, r.speaker "
+        "FROM report r JOIN crawl_state s USING (sitting_date) "
+        "WHERE sitting_date = ? "
+        "AND julianday(s.crawled_at) - julianday(sitting_date) >= ? "
+        "ORDER BY r.rowid",
+        (day, min_crawl_lag_days),
+    )
+    return cur.fetchall()
+
+
 def reports_for_norm(
     conn: sqlite3.Connection, norm: str
 ) -> list[tuple[str, str, str, Optional[str], Optional[str]]]:

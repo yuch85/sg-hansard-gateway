@@ -79,7 +79,7 @@ def test_date_upstream_502_json_envelope(client: TestClient) -> None:
     """/date?format=json with a degraded SPRS sweep → 502 JSON envelope."""
     with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
         mock.post("/searchResult").respond(status_code=400, json={"error": "bad"})
-        resp = client.get(f"/a/{TEST_TOKEN}/date/2004-10-19?format=json")
+        resp = client.get(f"/a/{TEST_TOKEN}/date/2004-10-20?format=json")
     assert resp.status_code == 502
     assert resp.headers["content-type"].startswith("application/json")
     assert _envelope(resp)["code"] == "upstream_unavailable"
