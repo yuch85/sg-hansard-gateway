@@ -95,12 +95,12 @@ def split_label(label: str, *, comment: str | None = None) -> tuple[str | None, 
 def display_name(speech: Speech) -> str | None:
     """The one label shown for a turn in headings, the speaker index and text.
 
-    The printed label, with the name added when the label lacks it; a
+    The printed label, with the name added when the label lacks one; a
     continued turn has no printed label, so it shows its name or role.
     """
     shown = speech.speaker_original
     name = speech.speaker_name
-    if shown and name and name not in shown:
+    if shown and name and name not in shown and "(" not in shown:
         shown = f"{shown} ({name})"
     shown = shown or name or speech.speaker_role
     if shown and speech.speaker_basis == "continued":
