@@ -279,3 +279,7 @@ class IndexService:
         return self._query(
             "members_letter", queries.members_letter, letter, default=[]
         )
+
+    def word_index(self) -> dict:
+        """Terms by whole word (the /word pages and depth-5 word links)."""
+        return self._query("word_index", queries.word_index, default={})

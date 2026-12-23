@@ -13,6 +13,7 @@ import sqlite3
 from typing import Optional
 
 from hansard_gateway.index.catalogue import IndexedReport
+from hansard_gateway.index.extract import STOPWORDS
 from hansard_gateway.index.stage import stage_of
 
 #: The 36 single-char "letters" for the launcher's Find-a-topic block
@@ -67,13 +68,13 @@ def children_for_prefix(
 def letter_counts(conn: sqlite3.Connection) -> dict[str, int]:
     """The 36 single-char term counts for the launcher (spec §4.1).
 
-    Returns a dict keyed by every letter in :data:`ALPHABET` (0 when absent)
-    so the page renders a stable a-z, 0-9 grid.
+    Counted from ``term_prefix``, the table the child pages read, so a letter's
+    count equals the total on its page. Returns a dict keyed by every letter in
+    :data:`ALPHABET` (0 when absent) so the page renders a stable a-z, 0-9 grid.
     """
     cur = conn.execute(
-        "SELECT substr(norm, 1, 1) AS c, COUNT(*) AS n "
-        "FROM (SELECT DISTINCT norm FROM term) "
-        "GROUP BY c"
+        "SELECT prefix, COUNT(DISTINCT term_id) FROM term_prefix "
+        "WHERE length(prefix) = 1 GROUP BY prefix"
     )
     counts = {letter: 0 for letter in ALPHABET}
     for c, n in cur.fetchall():
@@ -218,6 +219,24 @@ def terms_by_norm(conn: sqlite3.Connection) -> list[tuple[str, str, int]]:
         "ORDER BY doc_count DESC, norm ASC"
     )
     return [(row[0], row[1], row[2]) for row in cur.fetchall()]
+
+
+def word_index(
+    conn: sqlite3.Connection,
+) -> dict[str, list[tuple[str, str, int, Optional[str], Optional[str]]]]:
+    """Terms by whole word: word -> (surface, kind, doc_count, first, last)
+    rows, most frequent first. Words are those ``term_prefix`` is built from
+    (stopwords excluded), so a word's count agrees with the ladder."""
+    cur = conn.execute(
+        "SELECT norm, surface, kind, doc_count, first_date, last_date FROM term "
+        "ORDER BY doc_count DESC, surface ASC"
+    )
+    index: dict[str, list] = {}
+    for norm, *row in cur.fetchall():
+        for word in dict.fromkeys(norm.split(" ")):
+            if word and word not in STOPWORDS:
+                index.setdefault(word, []).append(tuple(row))
+    return index
 
 
 def members_letter(conn: sqlite3.Connection, letter: str) -> list[tuple[str, int]]:
