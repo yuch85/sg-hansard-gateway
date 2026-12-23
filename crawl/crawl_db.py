@@ -169,8 +169,11 @@ def atomic_swap(*, live: Path, settings: Optional[Settings] = None) -> str:
     return build_id or ""
 
 
-#: Report columns carried forward from the live index into the next build.
-_CARRY_COLUMNS = "report_id, link_id, sitting_date, title, report_type, speaker"
+#: Report columns carried forward from the live index into the next build. A
+#: live index written by older code may lack some; those read as null.
+_CARRY_COLUMNS = (
+    "report_id", "link_id", "sitting_date", "title", "report_type", "speaker",
+)
 
 
 def crawl_window(
@@ -240,10 +243,11 @@ def read_live(
         return rows, state, False
     try:
         try:
-            keys = [c.strip() for c in _CARRY_COLUMNS.split(",")]
+            present = {r[1] for r in conn.execute("PRAGMA table_info(report)")}
+            select = ", ".join(c if c in present else "NULL" for c in _CARRY_COLUMNS)
             rows = [
-                dict(zip(keys, rec))
-                for rec in conn.execute(f"SELECT {_CARRY_COLUMNS} FROM report")
+                dict(zip(_CARRY_COLUMNS, rec))
+                for rec in conn.execute(f"SELECT {select} FROM report")
             ]
         except sqlite3.DatabaseError:
             logger.warning("live index has no readable report table (%s)", live)

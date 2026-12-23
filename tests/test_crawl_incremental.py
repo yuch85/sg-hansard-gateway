@@ -389,3 +389,29 @@ def test_empty_recheck_boundary_follows_setting(tmp_path: Path, n: int) -> None:
     run_crawl(settings=cfg, client=fake, today=end)
     assert edge not in fake.calls
     assert inside in fake.calls
+
+
+def _old_index(path: Path) -> None:
+    """An index written before the carried column set grew."""
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE report (report_id TEXT PRIMARY KEY, link_id TEXT, sitting_date TEXT,"
+        " title TEXT, report_type TEXT, speaker TEXT, crawled_at TEXT);"
+        "CREATE TABLE crawl_state (sitting_date TEXT PRIMARY KEY, had_reports INTEGER,"
+        " crawled_at TEXT);"
+        "INSERT INTO report VALUES ('a1#', 'a1', '2026-08-01', 'Alpha', 'oral-answer', NULL, 't');"
+        "INSERT INTO crawl_state VALUES ('2026-08-01', 1, 't');")
+    conn.commit()
+    conn.close()
+
+
+def test_read_live_tolerates_an_index_missing_a_carried_column(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live = tmp_path / "index.db"
+    _old_index(live)
+    monkeypatch.setattr(crawl_db, "_CARRY_COLUMNS", (*crawl_db._CARRY_COLUMNS, "nonesuch"))
+    rows, state, distrusted = crawl_db.read_live(live)
+    assert [r["report_id"] for r in rows] == ["a1#"]
+    assert rows[0]["nonesuch"] is None
+    assert set(state) == {"2026-08-01"} and not distrusted
