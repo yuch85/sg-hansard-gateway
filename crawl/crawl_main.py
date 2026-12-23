@@ -7,9 +7,10 @@ and honors the first-run guard: on a fresh deployment only the recent
 ``crawl_first_run_days`` window is crawled and persisted as
 ``meta.crawl_floor``, unless ``--cold`` / ``crawl_full_history`` asks for
 full history. Default = incremental: dates already in ``crawl_state`` are
-skipped unless their crawl is older than ``crawl_recrawl_age_days`` or they
-had no reports and are newer than ``crawl_empty_recheck_days`` (late-posted
-reports). ``--cold`` forces a full rebuild from ``crawl_start_date`` (the
+skipped unless they are due again: recent sittings on the
+``crawl_recheck_tiers`` schedule (SPRS adds reports after a sitting first
+appears), older ones after ``crawl_recrawl_age_days``, and dates without
+reports only up to ``crawl_empty_recheck_days``. ``--cold`` forces a full rebuild from ``crawl_start_date`` (the
 one-off RUNBOOK step).
 
 A date whose fetch raises :class:`~crawl.crawl_client.CrawlTransientError`
@@ -21,8 +22,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sqlite3
 import sys
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
@@ -36,78 +37,63 @@ logger = logging.getLogger(__name__)
 #: UTC timestamp format for crawl_state.crawled_at.
 _STAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
-#: Table name for crawl bookkeeping (schema.py).
-_CRAWL_STATE = "crawl_state"
-
 
 def _now_iso() -> str:
     """Current UTC time as an ISO-8601 Zulu string."""
     return datetime.now(timezone.utc).strftime(_STAMP_FORMAT)
 
 
+def _recheck_interval_days(
+    cfg: Settings, *, sitting_age: int, had_reports: bool
+) -> Optional[int]:
+    """Days to wait before refetching a sitting date; None = never again.
+
+    ``cfg.crawl_recheck_tiers`` covers recent sittings, whose reports SPRS may
+    still be adding. ``crawl_recrawl_age_days`` caps every interval.
+    """
+    if not had_reports and sitting_age >= cfg.crawl_empty_recheck_days:
+        return None
+    for max_age, interval in cfg.crawl_recheck_tiers:
+        if sitting_age < max_age:
+            return min(interval, cfg.crawl_recrawl_age_days)
+    return cfg.crawl_recrawl_age_days
+
+
+def _is_due(
+    cfg: Settings, entry: tuple[int, str], *, sitting_age: int, now: datetime
+) -> bool:
+    """Whether an already-crawled date needs another fetch."""
+    had_reports, crawled_at = entry
+    interval = _recheck_interval_days(
+        cfg, sitting_age=sitting_age, had_reports=bool(had_reports)
+    )
+    if interval is None:
+        return False
+    try:
+        crawled = datetime.fromisoformat(crawled_at.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return (now - crawled).days >= interval
+
+
 def _dates_from_state(
+    cfg: Settings,
     state: dict[str, tuple[int, str]],
     *,
     start: date,
     end: date,
-    recrawl_age_days: int,
-    empty_recheck_days: int,
     cold: bool,
 ) -> list[date]:
-    """Enumerate sitting dates needing a fetch (incremental or cold).
-
-    Incremental skips a date unless it is unknown, had reports and was last
-    crawled at least ``recrawl_age_days`` ago, or had no reports but is
-    newer than ``empty_recheck_days`` (late-posted reports).
-    """
+    """Sitting dates to fetch: all of them when cold, else unknown or due."""
     now = datetime.now(timezone.utc)
-    out: list[date] = []
-    day = start
-    while day <= end:
-        entry = state.get(day.isoformat())
-        if not cold and entry is not None:
-            had_reports, crawled_at = entry
-            if had_reports == 0:
-                if (end - day).days >= empty_recheck_days:
-                    day += timedelta(days=1)
-                    continue
-            else:
-                try:
-                    age = now - datetime.fromisoformat(crawled_at.replace("Z", "+00:00"))
-                except ValueError:
-                    age = timedelta(days=recrawl_age_days + 1)
-                if age.days < recrawl_age_days:
-                    day += timedelta(days=1)
-                    continue
-        out.append(day)
-        day += timedelta(days=1)
-    return out
-
-
-def _dates_to_fetch(
-    conn: sqlite3.Connection,
-    *,
-    start: date,
-    end: date,
-    recrawl_age_days: int,
-    cold: bool,
-    empty_recheck_days: int = 0,
-) -> list[date]:
-    """Enumerate sitting dates needing a fetch, reading state from ``conn``."""
-    state = {
-        row[0]: (row[1], row[2])
-        for row in conn.execute(
-            "SELECT sitting_date, had_reports, crawled_at FROM crawl_state"
-        )
-    }
-    return _dates_from_state(
-        state,
-        start=start,
-        end=end,
-        recrawl_age_days=recrawl_age_days,
-        empty_recheck_days=empty_recheck_days,
-        cold=cold,
-    )
+    days = (start + timedelta(days=n) for n in range((end - start).days + 1))
+    return [
+        day
+        for day in days
+        if cold
+        or (entry := state.get(day.isoformat())) is None
+        or _is_due(cfg, entry, sitting_age=(end - day).days, now=now)
+    ]
 
 
 def run_crawl(
@@ -160,14 +146,7 @@ def _run_crawl_locked(
     start, floor = crawl_db.crawl_window(
         cfg, state, distrusted, cold=cold, end=end, has_rows=bool(old_rows)
     )
-    dates = _dates_from_state(
-        state,
-        start=start,
-        end=end,
-        recrawl_age_days=cfg.crawl_recrawl_age_days,
-        empty_recheck_days=cfg.crawl_empty_recheck_days,
-        cold=cold,
-    )
+    dates = _dates_from_state(cfg, state, start=start, end=end, cold=cold)
     logger.info(
         "crawl run: %d dates to fetch (%s -> %s, cold=%s, floor=%s), %d existing reports",
         len(dates),
@@ -177,7 +156,7 @@ def _run_crawl_locked(
         floor,
         len(old_rows),
     )
-    old_dates = {r["sitting_date"] for r in old_rows}
+    old_counts = Counter(r["sitting_date"] for r in old_rows)
     new_rows: list[dict] = []
     replaced: set[str] = set()
     updates: dict[str, tuple[int, str]] = {}
@@ -195,10 +174,15 @@ def _run_crawl_locked(
             )
             skipped += 1
             continue
-        if not fetched and iso in old_dates:
-            # Reports were indexed for this date; an empty answer now is
-            # not trusted to delete them (keep rows and state, retry later).
-            logger.warning("empty answer for %s which has indexed reports — kept", iso)
+        if len(fetched) < old_counts[iso]:
+            # A smaller answer than what is indexed is not trusted to delete
+            # reports (keep rows and state, retry later).
+            logger.warning(
+                "%d reports answered for %s which has %d indexed — kept",
+                len(fetched),
+                iso,
+                old_counts[iso],
+            )
             skipped += 1
             continue
         stamped_at = _now_iso()

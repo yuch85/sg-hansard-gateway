@@ -171,7 +171,10 @@ class Settings:
     crawl_recrawl_age_days: int = 90
     #: Re-check a sitting that had no reports while it is newer than this many
     #: days (late-posted reports); older empty sittings stay skipped. 0 = never.
-    crawl_empty_recheck_days: int = 14
+    crawl_empty_recheck_days: int = 90
+    #: (sitting newer than this many days, days between re-fetches), youngest
+    #: first; interval 0 = every run. Older sittings: crawl_recrawl_age_days.
+    crawl_recheck_tiers: tuple[tuple[int, int], ...] = ((30, 0), (90, 7))
 
     # --- In-image crawl loop (Phase 27.5) ---
     #: =1 runs the crawl loop next to the server; off by default so a bare

@@ -160,7 +160,7 @@ def test_crawl_env_clean_env_returns_locked_defaults(
     # The three pre-existing crawl defaults stay untouched.
     assert s.crawl_start_date == "1955-01-01"
     assert s.crawl_recrawl_age_days == 90
-    assert s.crawl_empty_recheck_days == 14
+    assert s.crawl_empty_recheck_days == 90
 
 
 def test_malformed_crawl_env_falls_back(
