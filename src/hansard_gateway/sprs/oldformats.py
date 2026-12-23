@@ -1,19 +1,23 @@
-"""The two old transcript formats, split into turns without losing a word.
+"""The three pre-2012 transcript formats, split into turns without losing a word.
 
 * ``parse_oldest`` (1955 to September 2003): free text with no speaker comments
   except an inline ``<!-- Name (Role) -->`` before each speech, and a bold
   ``Label:`` at the start of its first line.
+* ``parse_marked`` (October 2003 to April 2011): one ``<!--MP_NAME:...-->``
+  comment opens each turn; an empty one is procedure or, after a page break, a
+  continued speech.
 * ``parse_classed`` (October 2011 to August 2012): ``hcParagraph`` /
   ``hcMember`` classes; the header table carries metadata only.
 
-Both return an :class:`OldTranscript`: the header fields, the heading text that
+Each returns an :class:`OldTranscript`: the header fields, the heading text that
 precedes the debate, and the turns. A turn is one speech or one run of
 procedural text. A turn that carries on the previous named speaker after
-procedure is marked ``continued``; nothing else is inferred.
+procedure or a page break is marked ``continued``; nothing else is inferred.
 
-Column and page lines ("Column: 452") are not text. They become locators on
-the paragraph where they take effect, and a sentence that such a line cut is
-rejoined.
+In the first and third formats, column and page lines ("Column: 452") are not
+text. They become locators on the paragraph where they take effect, and a
+sentence that such a line cut is rejoined. The marked format keeps them as
+paragraphs, because published digests cover them, and adds locators as well.
 """
 
 from __future__ import annotations
@@ -40,6 +44,18 @@ _HEADER_KEYS = {
     "Title:": "title",
 }
 _TRAILING_COLON = re.compile(r"\s*:\s*$")
+_MARKED_SPEAKER = re.compile(r"^\s*MP_NAME:\s*(.*?)\s*$", re.S)
+_PAGE_BREAK_NOTES = ("CDATA", "HTML stuff")
+_BARE_NUMBER = re.compile(r"\d{1,3}\.?")
+_CLOCK = re.compile(r"^\d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.?$", re.I)
+_MARKED_PROCEDURE = re.compile(
+    r"^(?:Order[s]? for\b|Sitting (?:resumed|accordingly|suspended)"
+    r"|Question[s]? (?:proposed|put|again proposed)|Bill[s]? (?:read|reported)"
+    r"|Debate (?:resumed|adjourned)|Resumption of Debate|Clause[s]? \d|Resolved\b"
+    r"|\d{1,2}[.:]\d{2}\s*[ap]\.?\s?m|\[.*in the Chair\]|Adjourned|The House|Motion\b"
+    r"|Ayes|Whereupon|Committee|Considered|Head \w+|Mr Speaker in the Chair|Debate)",
+    re.I,
+)
 _NUMBERED_BOLD_PREFIX = re.compile(r"[\s\xa0]*(\d+\.?[\s\xa0]*)?")
 
 _PROCEDURE = re.compile(
@@ -72,6 +88,8 @@ _DECISION_MAX_CHARS = 200
 _CLAUSE_DECISION_MAX_CHARS = 160
 _CENTRED_FURNITURE_MAX_CHARS = 120
 _LABEL_MAX_CHARS = 90
+_MIN_TURN_CHARS = 3
+_PROCEDURE_RUN_MAX_CHARS = 300
 
 _PROCEDURE_CLASSES = frozenset(
     {"hcProceduralText", "hcSittingSuspended", "hcSittingResumed", "hcAdjournmentText"}
@@ -194,9 +212,10 @@ class _Turns:
 class _Flattener:
     """Flatten a DOM into comments and text lines without dropping a character."""
 
-    def __init__(self, skipped: Tag | None) -> None:
+    def __init__(self, skipped: Tag | None, *, spaced: bool = False) -> None:
         self.events: list[str | _Line] = []
         self._skipped = skipped
+        self._glue = " " if spaced else ""
         self._buffer: list[str] = []
         self._indented: bool | None = None
         self._bold: str | None = None
@@ -217,7 +236,8 @@ class _Flattener:
         self._buffer.append(text)
 
     def _flush(self) -> None:
-        text = collapse("".join(self._buffer))
+        pieces = [piece.strip() for piece in self._buffer] if self._glue else self._buffer
+        text = collapse(self._glue.join(piece for piece in pieces if piece))
         if text:
             self.events.append(_Line(
                 text, bool(self._indented), self._bold, bool(self._line_centred), False,
@@ -328,6 +348,85 @@ def parse_oldest(html: str) -> OldTranscript:
                 builder.start(last_named.label, last_named.comment, "continued")
         builder.add(text, indented=event.indented)
     return OldTranscript(header, preamble, builder.done())
+
+
+# ---------------------------------------------------------------- marked format
+
+
+@dataclass
+class _Segment:
+    label: str | None
+    after_break: bool
+    lines: list[str] = field(default_factory=list)
+
+
+def _only_procedure(lines: list[str]) -> bool:
+    return len(" ".join(lines)) < _PROCEDURE_RUN_MAX_CHARS and all(
+        _marker(line) or _MARKED_PROCEDURE.match(line) or _CLOCK.match(line)
+        or re.fullmatch(r"\[.*\]", line)
+        for line in lines
+    )
+
+
+def _locators(lines: list[str], in_force: tuple[str, int] | None) -> list[Locator]:
+    found = [(index, mark) for index, line in enumerate(lines) if (mark := _marker(line))]
+    locators = [Locator(*mark, index) for index, mark in found]
+    if in_force and (not found or found[0][0] > 0):
+        locators.insert(0, Locator(*in_force, 0))
+    return locators
+
+
+def parse_marked(html: str) -> OldTranscript:
+    """Split an October 2003 to April 2011 report into turns, one per marker."""
+    soup = BeautifulSoup(html, "lxml")
+    header, table = _header(soup)
+    flattener = _Flattener(table, spaced=True)
+    flattener.walk(soup.body or soup)
+    flattener._flush()
+
+    preamble: list[str] = []
+    segments: list[_Segment] = []
+    current: _Segment | None = None
+    in_force: tuple[str, int] | None = None
+    after_break = False
+    for event in flattener.events:
+        if isinstance(event, str):
+            speaker = _MARKED_SPEAKER.match(event)
+            if speaker:
+                current = _Segment(collapse(speaker.group(1)) or None, after_break)
+                segments.append(current)
+                after_break = False
+            elif any(note in event for note in _PAGE_BREAK_NOTES):
+                after_break = True
+            continue
+        if current is None:
+            found = _marker(event.text)
+            if found or event.centred or _BARE_NUMBER.fullmatch(event.text):
+                preamble.append(event.text)
+                in_force = found or in_force
+                continue
+            current = _Segment(None, False)
+            segments.append(current)
+        current.lines.append(event.text)
+
+    turns: list[Turn] = []
+    last_named: Turn | None = None
+    for segment in segments:
+        if len(" ".join(segment.lines)) < _MIN_TURN_CHARS:
+            continue
+        if segment.label:
+            turn = Turn(segment.label, None, "stated")
+            last_named = turn
+        elif segment.after_break and last_named and not _only_procedure(segment.lines):
+            turn = Turn(last_named.label, None, "continued")
+        else:
+            turn = Turn(None, None, None)
+        turn.paragraphs = segment.lines
+        turn.locators = _locators(segment.lines, in_force)
+        if turn.locators:
+            in_force = (turn.locators[-1].kind, turn.locators[-1].number)
+        turns.append(turn)
+    return OldTranscript(header, preamble, turns)
 
 
 # ---------------------------------------------------------------- classed format
