@@ -31,6 +31,7 @@ from crawl.crawl_client import CrawlClient, CrawlTransientError
 from crawl import crawl_db
 from crawl.crawl_db import atomic_swap, build_staging_index, staging_path
 from hansard_gateway.config import Settings, settings as _settings
+from hansard_gateway.index.stage import is_old_bill, stage_of
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,27 @@ def _is_due(
     return (now - crawled).days >= interval
 
 
+#: Days before a sitting that was due only for its missing stages is tried again.
+_STAGE_RETRY_DAYS = 7
+
+
+def _unstaged_dates(rows: list[dict]) -> set[str]:
+    """Sittings that hold an old Bill report whose stage was never recorded."""
+    return {
+        r["sitting_date"] for r in rows
+        if r.get("stage") is None
+        and is_old_bill(r.get("report_type"), r["sitting_date"])
+    }
+
+
+def _stage_retry_due(entry: tuple[int, str], *, now: datetime) -> bool:
+    try:
+        crawled = datetime.fromisoformat(entry[1].replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return (now - crawled).days >= _STAGE_RETRY_DAYS
+
+
 def _dates_from_state(
     cfg: Settings,
     state: dict[str, tuple[int, str]],
@@ -83,8 +105,10 @@ def _dates_from_state(
     start: date,
     end: date,
     cold: bool,
+    unstaged: frozenset[str] | set[str] = frozenset(),
 ) -> list[date]:
-    """Sitting dates to fetch: all of them when cold, else unknown or due."""
+    """Sitting dates to fetch: all of them when cold, else unknown or due. A
+    sitting with unstaged old Bills is due unless it was tried this week."""
     now = datetime.now(timezone.utc)
     days = (start + timedelta(days=n) for n in range((end - start).days + 1))
     return [
@@ -93,6 +117,7 @@ def _dates_from_state(
         if cold
         or (entry := state.get(day.isoformat())) is None
         or _is_due(cfg, entry, sitting_age=(end - day).days, now=now)
+        or (day.isoformat() in unstaged and _stage_retry_due(entry, now=now))
     ]
 
 
@@ -137,6 +162,16 @@ def run_crawl(
             crawl_client.close()
 
 
+def _note_attempt(
+    updates: dict[str, tuple[int, str]], state: dict[str, tuple[int, str]],
+    iso: str, ordinary: bool,
+) -> None:
+    """A sitting fetched only for its stages and not replaced is stamped, so a
+    refusal or failure is not retried on every run. Its rows stay as they are."""
+    if not ordinary and iso in state:
+        updates[iso] = (state[iso][0], _now_iso())
+
+
 def _run_crawl_locked(
     cfg: Settings, crawl_client: CrawlClient, *, cold: bool, end: date
 ) -> int:
@@ -146,7 +181,11 @@ def _run_crawl_locked(
     start, floor = crawl_db.crawl_window(
         cfg, state, distrusted, cold=cold, end=end, has_rows=bool(old_rows)
     )
-    dates = _dates_from_state(cfg, state, start=start, end=end, cold=cold)
+    unstaged = _unstaged_dates(old_rows)
+    dates = _dates_from_state(
+        cfg, state, start=start, end=end, cold=cold, unstaged=unstaged
+    )
+    ordinary = set(_dates_from_state(cfg, state, start=start, end=end, cold=cold))
     logger.info(
         "crawl run: %d dates to fetch (%s -> %s, cold=%s, floor=%s), %d existing reports",
         len(dates),
@@ -173,6 +212,7 @@ def _run_crawl_locked(
                 extra={"detail": exc.detail, "status": exc.status},
             )
             skipped += 1
+            _note_attempt(updates, state, iso, day in ordinary)
             continue
         if len(fetched) < old_counts[iso]:
             # A smaller answer than what is indexed is not trusted to delete
@@ -184,6 +224,7 @@ def _run_crawl_locked(
                 old_counts[iso],
             )
             skipped += 1
+            _note_attempt(updates, state, iso, day in ordinary)
             continue
         stamped_at = _now_iso()
         updates[iso] = (int(bool(fetched)), stamped_at)
@@ -236,6 +277,9 @@ def _to_report_row(
         "report_type": row.get("reportType"),
         "speaker": row.get("mpNames"),
         "crawled_at": stamped_at,
+        "stage": stage_of(report_type=row.get("reportType"),
+                          sitting_date=day.isoformat(),
+                          text=row.get("reportContent") or ""),
     }
 
 

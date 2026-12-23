@@ -415,3 +415,110 @@ def test_read_live_tolerates_an_index_missing_a_carried_column(
     assert [r["report_id"] for r in rows] == ["a1#"]
     assert rows[0]["nonesuch"] is None
     assert set(state) == {"2026-08-01"} and not distrusted
+
+
+_OLD_DAYS = ("1990-03-01", "1990-03-02", "1990-03-05")
+_TEXTS = {
+    "1990-03-01": "Bill read the first time and ordered to be printed.",
+    "1990-03-02": "Order for Second Reading read. Debate resumed.",
+    "1990-03-05": "No marker at all.",
+}
+
+
+def _bill_raw(day: str, text: str | None) -> dict:
+    return {**_raw(f"b{day}#", "Alpha Bill"), "reportType": "bill", "reportContent": text}
+
+
+def _bill_idx(day: str) -> dict:
+    return {**_idx_row(f"b{day}#", day, "Alpha Bill"), "report_type": "bill"}
+
+
+def _unstaged_index(cfg: Settings) -> list[tuple[str, int, str]]:
+    old = _stamp(10)
+    state = [(f"1990-03-{n:02d}", int(f"1990-03-{n:02d}" in _OLD_DAYS + ("1990-03-06",)), old)
+             for n in range(1, 11)]
+    _seed(cfg, [_bill_idx(d) for d in _OLD_DAYS] + [_idx_row("o1#", "1990-03-06", "Oral")],
+          state)
+    conn = sqlite3.connect(cfg.index_db_path)
+    conn.execute("ALTER TABLE report DROP COLUMN stage")
+    conn.commit()
+    conn.close()
+    return state
+
+
+def _stages(cfg: Settings) -> dict[str, str | None]:
+    return dict(_q(cfg, "SELECT link_id, stage FROM report"))
+
+
+def test_index_without_stage_makes_only_old_bill_sittings_due(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, crawl_start_date="1990-03-01", crawl_recheck_tiers=(),
+               crawl_empty_recheck_days=0)
+    _unstaged_index(cfg)
+    fake = FakeClient({d: [_bill_raw(d, _TEXTS[d])] for d in _OLD_DAYS})
+    assert run_crawl(settings=cfg, client=fake, today=date(1990, 3, 10)) == 0
+    assert sorted(fake.calls) == sorted(_OLD_DAYS), "the oral sitting and empty days stay skipped"
+    assert _stages(cfg) == {
+        "b1990-03-01": "introduction", "b1990-03-02": "second_reading",
+        "b1990-03-05": "other", "o1": None}
+    assert len(_ids(cfg)) == 4
+    assert len(_state(cfg)) == 10
+    again = FakeClient()
+    assert run_crawl(settings=cfg, client=again, today=date(1990, 3, 10)) == 0
+    assert again.calls == [], "no sitting is due once every old Bill row has a stage"
+
+
+def test_refetch_without_text_stores_other_and_is_not_repeated(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, crawl_start_date="1990-03-01", crawl_recheck_tiers=(),
+               crawl_empty_recheck_days=0)
+    _unstaged_index(cfg)
+    fake = FakeClient({d: [_bill_raw(d, None)] for d in _OLD_DAYS})
+    run_crawl(settings=cfg, client=fake, today=date(1990, 3, 10))
+    assert set(_stages(cfg).values()) == {"other", None}
+    again = FakeClient()
+    run_crawl(settings=cfg, client=again, today=date(1990, 3, 10))
+    assert again.calls == []
+
+
+def test_refused_or_failed_sitting_does_not_stop_the_others_or_repeat_daily(
+    tmp_path: Path,
+) -> None:
+    cfg = _cfg(tmp_path, crawl_start_date="1990-03-01", crawl_recheck_tiers=(),
+               crawl_empty_recheck_days=0)
+    _unstaged_index(cfg)
+    fake = FakeClient({"1990-03-01": [], "1990-03-05": [_bill_raw("1990-03-05", "x")]},
+                      fail={"1990-03-02"})
+    assert run_crawl(settings=cfg, client=fake, today=date(1990, 3, 10)) == 0
+    assert sorted(fake.calls) == sorted(_OLD_DAYS)
+    stages = _stages(cfg)
+    assert stages["b1990-03-05"] == "other"
+    assert stages["b1990-03-01"] is None and stages["b1990-03-02"] is None
+    assert len(_ids(cfg)) == 4, "refused and failed sittings keep their rows"
+    again = FakeClient({d: [_bill_raw(d, _TEXTS[d])] for d in _OLD_DAYS})
+    run_crawl(settings=cfg, client=again, today=date(1990, 3, 10))
+    assert again.calls == [], "not retried the next day"
+    # A week on, they are tried again and succeed.
+    conn = sqlite3.connect(cfg.index_db_path)
+    conn.execute("UPDATE crawl_state SET crawled_at = ?", (_stamp(8),))
+    conn.commit()
+    conn.close()
+    later = FakeClient({d: [_bill_raw(d, _TEXTS[d])] for d in _OLD_DAYS})
+    run_crawl(settings=cfg, client=later, today=date(1990, 3, 10))
+    assert sorted(later.calls) == ["1990-03-01", "1990-03-02"]
+    assert _stages(cfg)["b1990-03-02"] == "second_reading"
+
+
+def test_failed_build_with_stage_backfill_leaves_live_index_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _cfg(tmp_path, crawl_start_date="1990-03-01", crawl_recheck_tiers=(),
+               crawl_empty_recheck_days=0)
+    _unstaged_index(cfg)
+    before = cfg.index_db_path.read_bytes()
+
+    def boom(*a, **k):
+        raise RuntimeError("build failed")
+
+    monkeypatch.setattr("crawl.crawl_main.build_staging_index", boom)
+    fake = FakeClient({d: [_bill_raw(d, _TEXTS[d])] for d in _OLD_DAYS})
+    assert run_crawl(settings=cfg, client=fake, today=date(1990, 3, 10)) == 1
+    assert cfg.index_db_path.read_bytes() == before
