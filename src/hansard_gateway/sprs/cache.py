@@ -25,6 +25,7 @@ _SEARCH_KEY_FIELDS = (
     "keyword",
     "date_from",
     "date_to",
+    "speaker",
     "limit",
 )
 
@@ -47,6 +48,7 @@ class ReportCache:
         keyword: str,
         date_from: str,
         date_to: str,
+        speaker: str,
         limit: int,
     ) -> str:
         """Key for a search SWEEP (page-agnostic, 27.1-search-hop-rectify),
@@ -57,6 +59,7 @@ class ReportCache:
             "keyword": keyword,
             "date_from": date_from,
             "date_to": date_to,
+            "speaker": speaker,
             "limit": limit,
         }
         canonical = "&".join(

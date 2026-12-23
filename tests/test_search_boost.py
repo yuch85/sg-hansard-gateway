@@ -82,7 +82,7 @@ def _hib_search(client: TestClient, *, query: str, rows: list[dict[str, Any]]):
     cache = client.app.state.cache
     key = cache.search_key(
         keyword=unquote(query),
-        date_from="", date_to="", limit=settings.search_max_limit)
+        date_from="", date_to="", speaker="", limit=settings.search_max_limit)
     # Drop the sweep entry and every per-page memo for it (27.1-search-hop-
     # rectify made the search key page-agnostic).
     cache._cache.pop(key, None)

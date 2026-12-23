@@ -10,6 +10,7 @@ and the refine/recovery link-group assembly — everything the /search and
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import date, datetime, timezone
 from typing import Any, Optional
@@ -151,8 +152,8 @@ async def run_search(
     cold_page_budget: Optional[int] = None,
 ) -> tuple[Optional[SearchPage], Optional[SearchPage],
            Optional[tuple[list[dict[str, Any]], int, bool]]]:
-    """Run SPRS (authoritative) + Pair (discovery); returns (sprs_page,
-    pair_page, sweep) where sweep = (deduped rows, probed maxResult,
+    """Run SPRS (authoritative) + Pair (discovery) at the same time; returns
+    (sprs_page, pair_page, sweep) where sweep = (deduped rows, probed maxResult,
     budget_truncated).
 
     The route caches the sweep under the page-agnostic search key so a
@@ -166,23 +167,25 @@ async def run_search(
     """
     sprs_client = SprsClient(settings=settings, gate=gate, token_label=ctx.token_label)
     pair_http = pair_client()
+    pair_task = asyncio.create_task(
+        PairSearchProvider(settings=settings, client=pair_http).search(
+            query=query, date_from=date_from, date_to=date_to,
+            speaker=None, page=page, limit=limit))
     try:
         sprs = SprsSearchProvider(settings=settings, client=sprs_client)
-        pair = PairSearchProvider(settings=settings, client=pair_http)
         sprs_rows, sprs_total, sprs_trunc = await sprs.sweep_for(
             query=query, date_from=date_from, date_to=date_to,
             speaker=speaker, cold_budget=cold_page_budget)
         sprs_page = select_page(
             query=query, total=sprs_total, page=page, limit=limit,
             rows=sprs_rows, budget_truncated=sprs_trunc)
-        pair_page = await pair.search(
-            query=query, date_from=date_from, date_to=date_to,
-            speaker=None, page=page, limit=limit)
-        return sprs_page, pair_page, (sprs_rows, sprs_total, sprs_trunc)
+        return sprs_page, await pair_task, (sprs_rows, sprs_total, sprs_trunc)
     except UpstreamError as exc:
         _LOG.warning("search upstream failure", extra={"err": exc.detail})
         return None, None, None
     finally:
+        pair_task.cancel()
+        await asyncio.wait([pair_task])
         await sprs_client.aclose()
         await pair_http.aclose()
 
