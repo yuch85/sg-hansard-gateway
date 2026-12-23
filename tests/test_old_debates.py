@@ -251,7 +251,7 @@ def test_a_printed_list_after_a_decision_is_nobodys_speech() -> None:
 
 @pytest.mark.parametrize("line", [
     "4.27 p.m, until 5.00 p.m.", "until 5.30 p.m.", "Head L (cont.) -", "Head L - (cont.)",
-    "Debate in Committee of Supply resumed.",
+    "Debate in Committee of Supply resumed.", "Resumption of debate on Question,",
 ])
 def test_a_procedural_line_is_not_a_continued_speech(line: str) -> None:
     assert _oldest(_MR_A, "[Mr Speaker in the Chair]", line)[-1][:2] == (None, None)
@@ -260,3 +260,19 @@ def test_a_procedural_line_is_not_a_continued_speech(line: str) -> None:
 def test_a_speech_resumes_after_the_clock() -> None:
     turns = _oldest(_MR_A, "4.30 p.m.", "Sir, my second point is this.")
     assert turns[-1] == ("Mr A Tan", "continued", "Sir, my second point is this.")
+
+
+@pytest.mark.parametrize("line", [
+    "Question on the amendment put, and negatived.",
+    'Question, "That the words be there added," put, and agreed to.',
+    "Original Question, as amended, again proposed.",
+    "Amendment accordingly negatived.",
+    "The following amendment stood in the name of Mr Ng -",
+])
+def test_the_clerks_record_is_nobodys_speech(line: str) -> None:
+    assert _oldest(_MR_A, line)[-1] == (None, None, line)
+
+
+def test_the_chair_putting_the_question_stays_the_chairs() -> None:
+    line = 'The Question is, "That the words be there added."'
+    assert len(_oldest(_MR_A, line)) == 1

@@ -61,12 +61,19 @@ _NUMBERED_BOLD_PREFIX = re.compile(r"[\s\xa0]*(\d+\.?[\s\xa0]*)?")
 _PROCEDURE = re.compile(
     r"^(?:Question[s]? (?:put|proposed|again|accordingly)\b"
     r"|Bill[s]?\b.{0,60}\b(?:read|reported|committed|considered|passed|ordered|recommitted)\b"
-    r"|Order[s]? for .{3,60}\bread\b|Resolved\b|Debate (?:in .{3,40} )?(?:adjourned|resumed|on)\b|Adjourned\b"
+    r"|Order[s]? for .{3,60}\bread\b|Resolved\b|Debate (?:in .{3,40} )?(?:adjourned|resumed|on)\b|Resumption of Debate\b|Adjourned\b"
     r"|The House (?:met|adjourned|resumed|divided|immediately|then)\b"
     r"|Assembly (?:immediately|then|resumed)\b|Motion (?:agreed|negatived|carried)\b"
     r"|(?:Amendment[s]?|Motion|Question|Clause|Bill),? by leave,? withdrawn\b"
     r"|Amendment[s]? (?:made|proposed|agreed|negatived|withdrawn)|Division Bell|Ayes\b|Noes\b"
     r"|Whereupon\b|Considered\b)",
+    re.I,
+)
+#: Set phrases of the clerk's record. Any length: they quote the motion.
+_CLERK = re.compile(
+    r"^(?:Question on the amendments?\b|(?:Original |Main )?Question,? (?:as amended\b|[\"“])"
+    r"|The Question having been proposed\b|Amendments? accordingly\b"
+    r"|The following amendments? stood in the names?\b)",
     re.I,
 )
 _CLAUSE = re.compile(r"^(?:Clause[s]?\s+\d|New Clause|Schedule\b|Head\s+\w+\s*-|Title\b|Preamble)", re.I)
@@ -153,6 +160,8 @@ def _marker(text: str) -> tuple[str, int] | None:
 
 
 def _is_decision(text: str) -> bool:
+    if _CLERK.match(text):
+        return True
     if len(text) > _DECISION_MAX_CHARS:
         return False
     if _CLAUSE.match(text):
