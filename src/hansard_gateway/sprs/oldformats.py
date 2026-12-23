@@ -333,9 +333,18 @@ def parse_oldest(html: str) -> OldTranscript:
 # ---------------------------------------------------------------- classed format
 
 
-def _has_name(node: Tag) -> bool:
+def _printed_label(node: Tag, classes: set[str]) -> str | None:
+    """The speaker label a paragraph opens with: a bold ``hcMember`` span, or a
+    bold name followed by a colon at the very start."""
+    if "hcHeading" in classes:
+        return None
     member = node.find("span", class_="hcMember")
-    return member is not None and member.find("strong") is not None
+    if member is not None and member.find("strong") is not None:
+        return re.split(r"\s*:\s*", collapse(member.get_text("")), maxsplit=1)[0]
+    label = collapse("".join(bold.get_text("") for bold in node.find_all("strong")))
+    if label and re.match(re.escape(label) + r"\s*:", collapse(node.get_text(""))):
+        return label
+    return None
 
 
 def _plain_follows(nodes: list[Tag]) -> list[bool]:
@@ -350,7 +359,7 @@ def _plain_follows(nodes: list[Tag]) -> list[bool]:
             collapse(node.get_text("")) and "column" not in classes
             and not classes & _PROCEDURE_CLASSES and "hcHeading" not in classes
         ):
-            following = not _has_name(node)
+            following = _printed_label(node, classes) is None
     return answers
 
 
@@ -393,12 +402,10 @@ def parse_classed(html: str) -> OldTranscript:
             builder.mark(*found)
             continue
         member = node.find("span", class_="hcMember") if "hcHeading" not in classes else None
-        if member is not None and member.find("strong") is None:
-            if collapse(member.get_text("")) == text:
-                classes.add("hcProceduralText")
-            member = None
-        if member is not None:
-            printed = re.split(r"\s*:\s*", collapse(member.get_text("")), maxsplit=1)[0]
+        if member is not None and member.find("strong") is None and collapse(member.get_text("")) == text:
+            classes.add("hcProceduralText")
+        printed = _printed_label(node, classes)
+        if printed is not None:
             last_named = builder.start(printed, None, "stated")
             builder.add(text, indented=False)
             continue
