@@ -133,7 +133,7 @@ The gateway is deliberately a thin layer, not a platform:
   vector index.
 - **A local term index where it helps.** The optional crawl builds a small
   SQLite term index that powers the A-Z topic ladder, the facet pages
-  (years / members / bills), exact-term search boosting, and the report list
+  (years, Bills, whole words, legal concepts), title matches first in search, and the report list
   of sittings since September 2012 that have settled. Without it the
   gateway degrades to live upstream retrieval only — it still works.
 - **One upstream, host-locked.** Live fetches go only to the allowlisted
@@ -238,8 +238,8 @@ The store has no hot-reload — restart the container after any token change.
 
 A self-updating index of the whole Hansard. A nightly crawl checks every
 sitting day since 1955 and keeps a small SQLite index of every report's
-title, date, type and speaker (~40k reports and growing). From those titles
-it derives bills, topics, speakers and report types with plain deterministic
+title, date, type and reading stage (~47k reports and growing). From those
+titles it derives Bills, topics and report types with plain deterministic
 rules (no LLM, no embeddings, no cost), and pre-computes the A-Z browse tree
 that Mode 1 clients walk link by link. It catches reports the official site
 posts late, retries failed days automatically, and swaps each new build in
@@ -455,13 +455,14 @@ handed only the base URL + token can self-orient.
   load-balanced `maxResult` totals, sweep 20-row pages, dedupe by
   `reportId` until a no-gain budget is reached (the two backend nodes
   disagree on totals and orderings, so a single page is never trusted).
-- **PAIR** (`search.pair.gov.sg`) — discovery-only, appended after SPRS and
-  deduplicated by link id; it never aborts the request.
+- **PAIR** (`search.pair.gov.sg`) — ranked by relevance, listed before the SPRS
+  rows (which are sorted by date) and deduplicated by link id; it never
+  aborts the request.
 
-Exact terms from the local index (when crawled) are pinned to the top of
-page 1. Reports (`/report/{id}`) are fetched live from SPRS; the two eras
-(pre-2012 / post-2012) are parsed by different body parsers and tagged
-`sprs2` / `sprs3`.
+Reports whose title matches the query (when crawled) come first. Reports
+(`/report/{id}`) are fetched live from SPRS. Those up to August 2012 come in
+three formats (`sprs/oldformats.py`), and later ones in a fourth
+(`sprs/current.py`).
 
 ## Independent Project Notice
 

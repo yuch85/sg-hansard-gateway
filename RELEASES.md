@@ -52,6 +52,13 @@ No image yet. Rollback: revert the two parser commits; the old digests return.
   it (for example "Question put, and agreed to."), because one speech per
   marker is what keeps the numbering.
 
+- **Search, Bill pages and navigation.** Reports whose title matches the query
+  come first, then Pair by relevance, then SPRS by date. Filters carry into
+  every format and page link. New pages: `/bill/{slug}`, `/word/{word}` and
+  `/concepts`. A report that is part of a longer debate links the others. The
+  Members links are gone, because SPRS lists no speakers to fill them.
+- **Long reports.** `/report/{id}` opens with links to parts of at most 36,000
+  characters (`?part=N`). Every speech has a cite link at any length.
 - **Each report's reading stage is stored and shown.** The index gains a
   nullable `report.stage` column ("introduction", "second_reading",
   "third_reading", "other"); null means never examined. Search, date and Bill
