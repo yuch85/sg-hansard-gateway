@@ -162,3 +162,11 @@ def test_hit_reading_labels_only_what_it_knows() -> None:
     assert hit_reading(hit("bill", "1990-03-01", "introduction")) == "First reading"
     assert hit_reading(hit("bill", "2020-03-01")) == "Second reading"
     assert hit_reading(hit("bill-intro", "2020-03-01")) == "First reading"
+
+
+@pytest.mark.parametrize(("text", "stage"), [
+    ("Order for Second and Third Readings read.", "second_reading"),
+    ("CRIMINAL PROCEDURE CODE (AMENDMENT) BILL Third Reading Mr A: Sir, I beg", "third_reading"),
+])
+def test_combined_and_headed_readings(text: str, stage: str) -> None:
+    assert stage_of(report_type="bill", sitting_date="1963-12-17", text=text) == stage

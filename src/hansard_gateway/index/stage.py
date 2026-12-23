@@ -17,12 +17,12 @@ _MARKERS: tuple[tuple[Stage, re.Pattern[str]], ...] = (
         r"\bread (?:the|a) first time|\bfirst reading\b|\bbills? introduced\b",
         re.IGNORECASE)),
     ("second_reading", re.compile(
-        r"\border(?:ed)? for second reading\b|\bbe now read a second time"
+        r"\border(?:ed)? for second (?:and third )?readings?\b|\bbe now read a second time"
         r"|\bbegs? to move.{0,40}second"
         r"|\bdebate resumed\b|\bresumption of debate\b",
         re.IGNORECASE)),
     ("third_reading", re.compile(
-        r"\border(?:ed)? for third reading\b", re.IGNORECASE)),
+        r"\bthird reading\b", re.IGNORECASE)),
 )
 _READ_THIRD = re.compile(r"read a third time", re.IGNORECASE)
 
