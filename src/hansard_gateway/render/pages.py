@@ -65,6 +65,7 @@ def render_bill(*, page: BillPage, slug: str, token: str) -> str:
         "token": token,
         "title": page.title,
         "total": len(page.ranked),
+        "debated": any(reading_label(r) != "First reading" for r in page.ranked),
         "ranked": [_bill_row(r, token) for r in page.ranked[:_RANKED_ROWS]],
         "groups": groups,
         "unlisted": len(page.ranked) - (_PASSAGE_ROWS - budget),

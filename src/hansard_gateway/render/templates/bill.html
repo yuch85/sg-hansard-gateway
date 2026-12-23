@@ -12,8 +12,10 @@
 {% block content %}
   <h1>{{ title }}</h1>
   <p>
-    {{ total }} report{% if total != 1 %}s{% endif %} of this Bill. The debate
-    is in the second reading; the first reading only introduces the Bill.
+    {{ total }} report{% if total != 1 %}s{% endif %} of this Bill.
+    {% if debated %}The debate is usually in the second reading; a first reading
+    only introduces the Bill.{% else %}Only a first reading is on record: the
+    Bill was introduced here and not yet debated.{% endif %}
   </p>
 
   <h2>Reports, best first</h2>

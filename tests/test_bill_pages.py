@@ -278,3 +278,11 @@ def test_a_report_outside_any_debate_shows_no_debate_line(make_client) -> None:
     ])
     for link_id in ("bill-intro-363", "bill-364", "bill-900", "bill-not-in-the-index"):
         assert "in this debate" not in _report_page(client, link_id), link_id
+
+
+def test_a_bill_that_was_only_introduced_says_so(make_client) -> None:
+    client = make_client([_row("bill-intro-1", "2026-11-04", "New Bill", "bill-intro"),
+                          _row("bill-intro-2", "2026-01-05", "Old Bill", "bill-intro"),
+                          _row("bill-2", "2026-02-03", "Old Bill")])
+    assert "Only a first reading is on record" in client.get(f"/a/{TEST_TOKEN}/bill/new-bill").text
+    assert "Only a first reading" not in client.get(f"/a/{TEST_TOKEN}/bill/old-bill").text
