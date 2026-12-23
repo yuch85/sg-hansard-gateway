@@ -57,6 +57,7 @@ def test_current_format_names_come_from_the_printed_label() -> None:
         (None, "Mr Hri Kumar Nair", None, "continued", "Mr Hri Kumar Nair (continued)"),
         (None, None, "Prime Minister", "continued", "Prime Minister (continued)"),
         ("The Minister (Mr X)", None, None, None, "The Minister (Mr X)"),
+        ("Mr Speaker (Mr Mammen)", "Mr John Mammen", "Mr Speaker", "stated", "Mr Speaker (Mr Mammen)"),
         (None, None, None, None, None),
     ],
 )
