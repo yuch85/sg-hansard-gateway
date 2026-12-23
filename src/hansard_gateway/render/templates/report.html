@@ -76,7 +76,7 @@
       </header>
       {% for paragraph in speech.paragraphs %}
       {% set at = loop.index0 %}
-      <p>{% for loc in speech.locators if loc.paragraph == at %}<small>[{{ loc.kind|capitalize }} {{ loc.number }}]</small> {% endfor %}{{ paragraph }}</p>
+      <p>{% for loc in speech.locators if loc.paragraph == at and not paragraph.startswith(loc.kind|capitalize) %}<small>[{{ loc.kind|capitalize }} {{ loc.number }}]</small> {% endfor %}{{ paragraph }}</p>
       {% endfor %}
     </article>
     {% endfor %}

@@ -52,6 +52,9 @@ NEW_SPEECH_KEYS: tuple[str, ...] = ("speech_id", "cite_url")
 PARSER_SPEECH_KEYS: tuple[str, ...] = ("speaker_basis", "locators")
 #: Top-level key added by the same change.
 PARSER_REPORT_KEYS: frozenset[str] = frozenset({"parser_version"})
+#: The MP_NAME parser (PR 6) fills these where the pre-amendment baseline held
+#: null; a baseline value that is not null must still match.
+PARSER_FILLED_KEYS: frozenset[str] = frozenset({"speaker_name", "speaker_role"})
 
 
 def _topic_fixture() -> dict[str, Any]:
@@ -72,19 +75,11 @@ def _fetch(client: TestClient, route: str) -> tuple[str, str]:
 
 def _speech_key_order(json_text: str) -> list[tuple[str, ...]]:
     """The per-speech key order as it appears in the raw JSON text (order is
-    part of the amendment contract — json.loads would lose it).
-
-    Anchors on ``"sequence"`` (every speech object's first key) and scans the
-    object's key positions up to its closing brace (the paragraphs array's
-    inner objects carry no ``"key":``-shaped strings — they are plain text
-    values — so the scan is unambiguous)."""
-    orders: list[tuple[str, ...]] = []
-    for match in re.finditer(r'"sequence":', json_text):
-        start = match.start()
-        end = json_text.index("}", start)
-        segment = json_text[start:end]
-        orders.append(tuple(re.findall(r'"([a-z_]+)":', segment)))
-    return orders
+    part of the amendment contract; a plain ``json.loads`` dict would also
+    keep it, but pairs make the claim explicit). Only a speech's own keys
+    count, not those of the locator objects inside it."""
+    report = dict(json.loads(json_text, object_pairs_hook=list))
+    return [tuple(key for key, _ in speech) for speech in report["speeches"]]
 
 
 # --------------------------------------------------------------------------- #
@@ -171,6 +166,8 @@ def _assert_additive_delta(
         b, a = before_by_seq[seq], after_by_seq[seq]
         # (1) every pre-existing field value-identical.
         for key, value in b.items():
+            if key in PARSER_FILLED_KEYS and value is None:
+                continue
             assert a.get(key) == value, (
                 f"speech {seq}: pre-existing field {key!r} changed: "
                 f"{value!r} != {a.get(key)!r}"
