@@ -61,9 +61,10 @@ _NUMBERED_BOLD_PREFIX = re.compile(r"[\s\xa0]*(\d+\.?[\s\xa0]*)?")
 _PROCEDURE = re.compile(
     r"^(?:Question[s]? (?:put|proposed|again|accordingly)\b"
     r"|Bill[s]?\b.{0,60}\b(?:read|reported|committed|considered|passed|ordered|recommitted)\b"
-    r"|Order[s]? for .{3,60}\bread\b|Resolved\b|Debate (?:adjourned|resumed|on)\b|Adjourned\b"
+    r"|Order[s]? for .{3,60}\bread\b|Resolved\b|Debate (?:in .{3,40} )?(?:adjourned|resumed|on)\b|Adjourned\b"
     r"|The House (?:met|adjourned|resumed|divided|immediately|then)\b"
     r"|Assembly (?:immediately|then|resumed)\b|Motion (?:agreed|negatived|carried)\b"
+    r"|(?:Amendment[s]?|Motion|Question|Clause|Bill),? by leave,? withdrawn\b"
     r"|Amendment[s]? (?:made|proposed|agreed|negatived|withdrawn)|Division Bell|Ayes\b|Noes\b"
     r"|Whereupon\b|Considered\b)",
     re.I,
@@ -76,6 +77,8 @@ _CLAUSE_END = re.compile(
 _FURNITURE = re.compile(
     r"^(?:at \d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.?(?: until.*)?$|\d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.? until.*$"
     r"|Sitting (?:accordingly )?(?:suspended|resumed)(?: at)?\b|\d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.?$"
+    r"|(?:\d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.?,?\s*)?until \d{1,2}[.:]\d{2}\s*[ap]\.?\s?m\.?$"
+    r"|Head\s+\w+\s*[-–]?\s*\(cont\.?\)\s*[-–]?$"
     r"|\d{1,2}\s*(?:noon|midnight)$|\[.*in the Chair\]$|Sitting (?:suspended|resumed|accordingly)\b)",
     re.I,
 )
@@ -343,7 +346,7 @@ def parse_oldest(html: str) -> OldTranscript:
                 decided = decided or decision
             elif (
                 builder.current.basis is None and builder.current is not first
-                and last_named is not None and not decided
+                and last_named is not None and not decided and not event.preformatted
             ):
                 builder.start(last_named.label, last_named.comment, "continued")
         builder.add(text, indented=event.indented)

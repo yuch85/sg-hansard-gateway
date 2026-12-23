@@ -229,3 +229,34 @@ def test_no_date_anywhere_is_an_error_never_year_one() -> None:
     stripped = _without(stripped["htmlContent"], r'<meta name="Sit_Date"[^>]*>', "")
     with pytest.raises(ValueError, match="sitting date"):
         parse_topic(from_result_html(stripped, source_url="x"), report_id="bill-1")
+
+
+def _oldest(*lines: str) -> list[tuple[str | None, str | None, str]]:
+    html = "<html><body>" + "".join(f"<br><br>{line}" for line in lines) + "</body></html>"
+    report = parse_topic(
+        from_result_html({"htmlContent": html}, source_url=""),
+        report_id="015_19830317_S0002_T0006")
+    return [(s.speaker_name, s.speaker_basis, s.paragraphs[0]) for s in report.speeches]
+
+
+_MR_A = "<!-- Mr A Tan --><b>Mr A Tan:</b> Sir, I beg leave to withdraw."
+
+
+def test_a_printed_list_after_a_decision_is_nobodys_speech() -> None:
+    turns = _oldest(
+        _MR_A, "Amendment by leave, withdrawn.", "7.00 p.m.",
+        "<pre>The following amendments stood on the Order Paper</pre>")
+    assert {(name, basis) for name, basis, _ in turns[1:]} == {(None, None)}
+
+
+@pytest.mark.parametrize("line", [
+    "4.27 p.m, until 5.00 p.m.", "until 5.30 p.m.", "Head L (cont.) -", "Head L - (cont.)",
+    "Debate in Committee of Supply resumed.",
+])
+def test_a_procedural_line_is_not_a_continued_speech(line: str) -> None:
+    assert _oldest(_MR_A, "[Mr Speaker in the Chair]", line)[-1][:2] == (None, None)
+
+
+def test_a_speech_resumes_after_the_clock() -> None:
+    turns = _oldest(_MR_A, "4.30 p.m.", "Sir, my second point is this.")
+    assert turns[-1] == ("Mr A Tan", "continued", "Sir, my second point is this.")

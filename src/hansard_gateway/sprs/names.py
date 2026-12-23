@@ -16,7 +16,8 @@ from hansard_gateway.models import Speech
 _HONORIFIC = (
     r"(?:Mr|Mrs|Mdm|Madam|Ms|Miss|Dr|Prof|Professor|Assoc\.? Prof(?:essor)?"
     r"|Associate Professor|A/Prof|Encik|Tun|Tan Sri|Dato'?|Datuk|Che|Cik"
-    r"|Inche|Haji|Sir|Er|Rev|BG|LG|MG|COL|LTC|RADM|Brig|Maj|Capt|Lt|Gen|SM"
+    r"|Inche|Haji|Sir|Er|Rev|BG|LG|MG|COL|LTC|R[Aa][Dd][Mm]|Rear[- ]Admiral|Commodore"
+    r"|Brig(?:adier)?(?:[- ]Gen(?:eral)?)?|Lt|Lieutenant|Col(?:onel)?|Maj(?:or)?|Capt(?:ain)?|Gen|SM"
     r"|DPM|Lim|Ng|Tengku|Mohd|Syed|Tuan)"
 )
 _PERSON = re.compile(

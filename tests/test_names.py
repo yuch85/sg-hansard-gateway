@@ -64,3 +64,8 @@ def test_current_format_names_come_from_the_printed_label() -> None:
 def test_display_name(original, name, role, basis, shown) -> None:
     speech = Speech(1, original, name, role, ["x"], speaker_basis=basis)
     assert display_name(speech) == shown
+
+
+@pytest.mark.parametrize("label", ["RAdm Teo Chee Hean", "Lt-Col Ong", "Colonel Lee"])
+def test_a_military_rank_opens_a_name(label: str) -> None:
+    assert split_label(label) == (label, None)
