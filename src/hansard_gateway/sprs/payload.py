@@ -10,7 +10,7 @@ the parsers consume, and ``parse_topic`` branches on ``reportVersion``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Callable, Optional
 
@@ -19,6 +19,9 @@ from hansard_gateway.models import HansardReport
 #: reportVersion values (D-01) — the two parser branches.
 SPRS2 = "sprs2"
 SPRS3 = "sprs3"
+
+#: Published in report JSON so a reader can explain a changed digest.
+PARSER_VERSION = "sprs-2.0"
 
 #: sprs2 payloads may omit ``reportVersion``; the htmlContent full-document
 #: shape identifies them.
@@ -86,7 +89,7 @@ SPRS3_BOUNDARY_ISO = "2012-09-10"
 _SPEC_STYLE_ID_RE = re.compile(r"^\d{1,6}_(\d{8})_S\d+_T\d+$")
 
 
-def _spec_style_id_info(report_id: str) -> tuple[str, str] | None:
+def spec_style_id_info(report_id: str) -> tuple[str, str] | None:
     """(id, sitting ISO date) for a spec-style id, else ``None``.
 
     The embedded date is the SITTING date (``026_19950301_…`` →
@@ -121,7 +124,7 @@ def topic_source_url(*, report_id: str, sitting_date_iso: str) -> str:
 
     base = _settings.upstream_public_base
 
-    spec = _spec_style_id_info(report_id)
+    spec = spec_style_id_info(report_id)
     if spec is not None:
         html_file, _iso = spec
         return f"{base}{_SPRS2_TOPIC_ROUTE}?reportid={html_file}"
@@ -190,4 +193,4 @@ def parse_topic(
     parser = parsers.get(version)
     if parser is None:
         raise ValueError(f"unknown reportVersion: {version!r}")
-    return parser(payload, report_id=report_id)
+    return replace(parser(payload, report_id=report_id), parser_version=PARSER_VERSION)
