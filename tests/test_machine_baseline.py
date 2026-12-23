@@ -1,38 +1,21 @@
-"""Offline machine-surface regression gate (Phase 27.3).
+"""Offline machine-surface regression gate.
 
-Every later wave (Wave 1 Cite links, Wave 2 TOC/restyle, Wave 3/4 restyle) must
-keep this green. It re-renders each corpus page with the in-process TestClient
-(the committed fixture index + the same respx stubs as
-``test_link_conformance.py``) and asserts the rendered machine surface against
-the **IMMUTABLE Wave-0 baseline** at ``tests/fixtures/baselines/wave0/<entry>``.
+Renders each corpus page with an in-process TestClient over the fixture index
+and compares its links, printed URLs, counts and size with a recorded baseline.
+The extraction is shared with the capture tool (``scripts/machine_surface.py``).
 
-The shared extraction is imported from ``scripts/machine_surface.py`` (ONE
-parser for capture AND regression — 27.3-01 key_link), never re-implemented.
-
-TWO-TIER SCOPE (the decision recorded in the wave0/README): the offline index
-and the live index are DIFFERENT indexes, so the assertion scope splits per page
-class:
-
-* **6 offline entries** (launcher, nav/h, years, members, bills, date): the
-  offline index DOES drive them → FULL machine-surface equality against the
-  wave0 baseline + ``?format=text`` byte-equality against the text fixture.
-  (The date entry is respx-stubbed with the committed searchResult fixture, the
-  same stub the capture used.)
-* **2 live entries** (report, search): the offline index CANNOT reproduce the
-  live content → STRUCTURAL invariants only (same schema keys, nav_strip==2,
-  every absolute token-bearing href has a `.u` twin, byte_size non-empty and
-  under the 100 KB page budget, cap headroom: absolute + expected-wave-delta
-  ≤ 400). Full equality for these two is asserted LIVE by
-  ``scripts/machine_baseline.py --verify`` (not in the default pytest run — no
-  live marker, no real network).
-
-No live network in the default run: report/search are rendered offline under
-respx stubs; only the structural invariants are checked, never a real fetch.
+* Offline entries (launcher, nav/h, years, members, bills, date) compare in
+  full with ``fixtures/baselines/current/`` and with the text fixtures. An
+  intended page change re-records both, so a reviewer reads it as a diff.
+* Live entries (report, search) cannot be reproduced offline, so only their
+  structure is checked here against ``fixtures/baselines/wave0/``. Full
+  equality is checked live by ``scripts/machine_baseline.py --verify``.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -60,8 +43,7 @@ UPSTREAM_BASE = "https://sprs.parl.gov.sg/search"
 PAIR_BASE = "https://search.pair.gov.sg"
 E2E_REPORT_ID = "037_20041019_S0004_T0023"
 
-#: The wave0 baseline dir (the IMMUTABLE cumulative reference — this test
-#: always diffs against it, never baselines/wave<N>/).
+#: Structure of the live entries, captured from production.
 WAVE0_DIR = Path(__file__).parent / "fixtures" / "baselines" / "wave0"
 TEXT_DIR = Path(__file__).parent / "fixtures" / "text_format_baseline"
 
@@ -72,100 +54,11 @@ PAGE_BUDGET_LINKS = 400
 #: headroom check asserts absolute + this stays under the 400-link budget.
 WAVE1_REPORT_ABS_DELTA = 60
 
-#: Wave-1 CSS delta (bytes of inline CSS added to base.html by the :target
-#: rules + the production .u rule + .cite/.cite-note rules — the wave1
-#: citation feature). Every page type inherits base.html, so the offline
-#: byte_size equality accounts for this fixed additive delta; the per-page
-#: Cite lines are report-only (the other offline entries have no speeches).
-#: Measured: launcher 19144-18540 = nav 6626-6022 = ... = 604 bytes on every
-#: offline page (identical, because the delta is the shared base <style>).
-WAVE1_BASE_CSS_DELTA = 604
-
-#: Wave-2 CSS delta (bytes of inline CSS added to base.html by the a8
-#: wireframe system — the 27.3-03 restyle: palette variables, the 17rem
-#: sticky-TOC grid, the sticky .sp-head persistent-speaker row, speaker
-#: classes, the provenance block, the print block). Every page type
-#: inherits base.html, so the offline byte_size equality accounts for this
-#: fixed additive delta ON TOP OF the Wave-1 delta. Measured on the
-#: launcher (the smallest offline page): rendered 22596 - wave0 18540 =
-#: 4056 total (Wave-1 604 + Wave-2 3452). The Wave-2 delta is the rendered
-#: CSS growth: 4927 (wave2 rendered CSS) - 1485 (wave1 rendered CSS) = 3442,
-#: plus 10 bytes of template whitespace from the restructure.
-WAVE2_BASE_CSS_DELTA = 3452
-
-#: Wave-3 (27.3-04) CSS delta on the offline entries. The wave is
-#: LAYOUT-ONLY: every offline page's growth is IDENTICAL (6058 B each,
-#: measured per entry at the Task-1 boundary) — the shared base.html layout
-#: CSS (search-layout / card grids / letter-grid / narrow-further: 4954 B
-#: wave2 CSS -> 6956 B wave3 CSS = +2002 B) plus the search.html wrapper
-#: markup inherited by every page via base.html. The machine-surface fields
-#: (hrefs/.u/counts/correspondence) stay byte-identical to wave0 — only the
-#: byte_size moves. Task 2's per-template class attributes extend the
-#: per-entry WAVE3_ENTRY_CLASS_DELTAS map as they land.
-WAVE3_BASE_CSS_DELTA = 2002
-WAVE3_TEMPLATE_WHITESPACE = 0
-#: The per-entry growth BEYOND the shared base.html CSS delta (the 6058 B
-#: total per offline page minus Wave-1 604 + Wave-2 3452 + Wave-3 2002 =
-#: measured per entry at the Task-2 boundary — the class attributes the
-#: page templates gain (letter-grid / card-grid / term-columns /
-#: narrow-further wrappers).
-WAVE3_ENTRY_CLASS_DELTAS = {
-    "launcher": 74,
-    "nav_h": 69,
-    "years": 18,
-    "members": 18,
-    "bills": 18,
-    "date_2026-01-12": 18,
-}
-
-#: CHARLIE (260921) base.html CSS delta: the growth of the shared
-#: narrow-query CSS block from the wave3 (pre-CHARLIE) fixture to the
-#: CHARLIE tree — launcher 25890-24672, IDENTICAL on all six offline
-#: entries (measured 2026-09-21, post the F1 clearance fix). The
-#: offline equality target is wave0 (IMMUTABLE), so the assertion below
-#: adds the per-wave increments (WAVE1/2/3) PLUS this constant. The
-#: machine-surface fields (hrefs/.u/counts/correspondence) stay
-#: byte-identical to wave0 throughout.
-CHARLIE_BASE_CSS_DELTA = 1218
-
-#: c7 (260921) base.html viewport-meta delta: the one added <head> line
-#: ``<meta name="viewport" content="width=device-width, initial-scale=1">``
-#: (71 bytes, measured 2026-09-21) — inherited by EVERY HTML page type,
-#: machine-surface fields (hrefs/.u/counts/correspondence) unaffected.
-C7_VIEWPORT_META_DELTA = 71
-
-#: c7-F4b (260921) base.html CSS delta: the narrow-width nav .u WRAP rule
-#: (F4b — nav echo URLs overflowed the viewport horizontally at phone width;
-#: they now wrap). 143 bytes, inherited by every HTML page (the rule sits in
-#: the shared <style> block); machine-surface fields unaffected.
-C7_F4B_NAV_U_WRAP_DELTA = -6
-
-#: c7c-F (260921) base.html CSS delta: the narrow-width overflow fix
-#: (F — the 390px CDP diagnosis named the offenders: the provenance
-#: SHA-256 ``code`` at 705px, the speech ``span.u`` clip URLs at up to
-#: 879px, and the TOC grid-item min-content at 642px). Three rules added
-#: to the shared <style>: (a) the ``code`` wrap (word-break +
-#: overflow-wrap, folded into the existing narrow ``code`` rule), (b)
-#: ``nav.toc li{min-width:0}`` + ``.toc-first{max-width:100%}`` at narrow
-#: width, (c) ``nav.toc`` ``overflow-y:auto`` -> ``overflow:auto`` so the
-#: TOC's own scroll clips its child's min-content (the vertical scroll is
-#: preserved). Measured on the launcher (smallest offline page): rendered
-#: CSS 8141 -> 8371 = +230 bytes; IDENTICAL on all six offline entries.
-#: Machine-surface fields (hrefs/.u/counts/correspondence) unaffected.
-#: Includes the E-clear comment growth (11rem→14rem var + the v0.1.8
-#: measurement note: +1 B on the launcher, identical on all six entries).
-C7C_F_OVERFLOW_DELTA = 231
-
-#: c7c-E (260921) base.html CSS delta: ZERO on the offline entries. The
-#: ``.sp-sprs`` rules (per-speech "Official SPRS record" line, v0.1.8 item E)
-#: live inside the ``{% if token %}`` block of base.html — the offline
-#: launcher/nav/facet pages render with ``token=None`` so the block is
-#: skipped. The per-speech ``<p class="sp-sprs">`` + anchor + ``.u`` twin
-#: adds N hrefs + N ``.u`` spans to the REPORT page only (N = speech_count);
-#: the offline report entry's structural invariants account for this delta.
-#: The 404 fixture (invalid token, ``token=None``) is also unaffected —
-#: the E delta is report-page-only.
-C7C_E_SPRS_CSS_DELTA = 0
+#: The recorded offline surface. Re-record after an intended page change with
+#: ``HANSARD_RECORD_BASELINES=1 pytest tests/test_machine_baseline.py`` and
+#: review the fixture diff.
+CURRENT_DIR = Path(__file__).parent / "fixtures" / "baselines" / "current"
+RECORD = os.environ.get("HANSARD_RECORD_BASELINES") == "1"
 
 #: The surface fields compared for FULL equality on offline entries.
 _EQUALITY_KEYS: tuple[str, ...] = (
@@ -230,58 +123,29 @@ def _load_baseline(entry: CorpusEntry) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("entry", CORPUS, ids=[e.name for e in CORPUS])
-def test_machine_surface_matches_wave0(
+def test_machine_surface_matches_baseline(
     client_with_index: TestClient, entry: CorpusEntry
 ) -> None:
-    """The offline-rendered machine surface conforms to the Wave-0 baseline.
-
-    Offline entries: FULL equality. Live entries: structural invariants (the
-    offline index cannot reproduce their content; full equality is asserted
-    live by ``machine_baseline.py --verify``).
-    """
+    """Offline entries match in full; live entries match in structure."""
     html, _ = _render(client_with_index, entry)
-    # The wave0 baselines store redacted URLs (hg_…); redact the rendered
-    # surface the same way before comparing (offline render carries the real
-    # offline token).
+    # The baselines store redacted URLs (hg_…).
     surface = redact_surface(surface_to_dict(extract_surface(html)))
-    baseline = _load_baseline(entry)
 
     if entry.source == "offline":
+        recorded = CURRENT_DIR / f"{entry.name}.json"
+        if RECORD:
+            recorded.parent.mkdir(exist_ok=True)
+            recorded.write_text(
+                json.dumps(surface, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8")
+        baseline = json.loads(recorded.read_text(encoding="utf-8"))
         for key in _EQUALITY_KEYS:
-            if key == "byte_size":
-                # Wave-1 + Wave-2 + Wave-3 base.html CSS deltas are inherited
-                # by EVERY page type — the machine surface fields
-                # (hrefs/.u/counts/correspondence) stay byte-identical to
-                # wave0; only the shared <style> block grew, plus the
-                # per-entry class attributes the Wave-3 layout restyle added
-                # to that page's own markup. Account for all explicitly.
-                expected = (
-                    baseline[key]
-                    + WAVE1_BASE_CSS_DELTA
-                    + WAVE2_BASE_CSS_DELTA
-                    + WAVE3_BASE_CSS_DELTA
-                    + WAVE3_TEMPLATE_WHITESPACE
-                    + WAVE3_ENTRY_CLASS_DELTAS.get(entry.name, 0)
-                    + CHARLIE_BASE_CSS_DELTA
-                    + C7_VIEWPORT_META_DELTA
-                    + C7_F4B_NAV_U_WRAP_DELTA
-                    + C7C_F_OVERFLOW_DELTA
-                    + C7C_E_SPRS_CSS_DELTA
-                )
-                assert surface[key] == expected, (
-                    f"{entry.name}: byte_size {surface[key]} != wave0 "
-                    f"{baseline[key]} + Wave-1 {WAVE1_BASE_CSS_DELTA} + "
-                    f"Wave-2 {WAVE2_BASE_CSS_DELTA} + Wave-3 "
-                    f"{WAVE3_BASE_CSS_DELTA} + ws {WAVE3_TEMPLATE_WHITESPACE} "
-                    f"+ class {WAVE3_ENTRY_CLASS_DELTAS.get(entry.name, 0)} "
-                    f"+ CHARLIE {CHARLIE_BASE_CSS_DELTA}"
-                )
-            else:
-                assert surface[key] == baseline[key], (
-                    f"{entry.name}: surface[{key}] != wave0 baseline"
-                )
+            assert surface[key] == baseline[key], (
+                f"{entry.name}: surface[{key}] != recorded baseline"
+            )
         return
 
+    baseline = _load_baseline(entry)
     # Live-source entry: structural invariants (not full equality).
     assert set(surface.keys()) >= set(baseline.keys()) - {"meta"}, (
         f"{entry.name}: schema keys missing vs wave0"
@@ -375,7 +239,10 @@ def test_text_format_bytes_match_fixture(
     byte-equality is asserted by ``machine_baseline.py --verify``.
     """
     _, text_bytes = _render(client_with_index, entry)
-    fixture = (TEXT_DIR / f"{entry.name}.txt").read_bytes()
+    recorded = TEXT_DIR / f"{entry.name}.txt"
+    if RECORD and entry.source == "offline":
+        recorded.write_bytes(text_bytes)
+    fixture = recorded.read_bytes()
 
     if entry.source == "offline":
         assert text_bytes == fixture, (

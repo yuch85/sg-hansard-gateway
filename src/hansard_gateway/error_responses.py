@@ -7,7 +7,7 @@ Every error response honors the requested ``format`` (spec §12):
 - ``text``   — one plain-text line (text/plain).
 
 Status codes and their machine codes are fixed by named constants below;
-``retryable`` is true for 429/502/503, false for 404/422 (CO R-2a contract).
+``retryable`` is true for 429/502/503/504, false for 404/422 (CO R-2a contract).
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ CODE_UPSTREAM_UNAVAILABLE: str = "upstream_unavailable"
 _RETRYABLE_STATUSES: frozenset[int] = frozenset(
     {settings.http_too_many_requests,
      settings.http_bad_gateway,
-     settings.http_unavailable}
+     settings.http_unavailable,
+     settings.http_gateway_timeout}
 )
 
 #: Human message per status (shared by the json and text envelopes).
