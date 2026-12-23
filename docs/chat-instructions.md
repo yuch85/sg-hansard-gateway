@@ -22,7 +22,7 @@ Open only links that a page shows you. Do not build, guess, or edit a URL. If a 
 
 Pick the route that fits what you know:
 
-1. You know the Bill. Open "Bills", then its first letter, then its title. The Bill page lists its reports with the best first. The debate is usually in the second reading. A first reading only introduces the Bill.
+1. You know the Bill. Open "Bills", then its first letter, then its title. Titles are in alphabetical order, and a letter can run to several pages, so follow "Next" before you decide that a Bill is not there. The Bill page lists its reports with the best first. The debate is usually in the second reading. A first reading only introduces the Bill.
 2. You know the Act, not the amending Bill. Open its Bill page and look under "Bills with the same parent name". Bills that amend many Acts at once do not name them, so also try a topic.
 3. You know a legal concept. Open "Legal concepts" for ready-made full-text searches. If yours is not listed, use route 5.
 4. You know the date. Open "Years", then the year, then the sitting.
@@ -34,7 +34,7 @@ Reading a report:
 
 - A long report starts with links to its parts. Read the parts one by one, because your tool may cut a long page short. Do not conclude that something was not said until you have read every part.
 - "Report 2 of 4 in this debate" means the debate continues in other reports. Follow the links to the others before you summarise it.
-- Each speech is headed with its speaker. "(continued)" means the record printed no name there and the gateway inferred that the last speaker went on. "[procedural]" text is the clerk's record, or text whose speaker the source does not name. Never attribute it to a person.
+- Each speech is headed with its speaker. "(continued, speaker inferred)" means the record printed no name there and the gateway inferred that the last speaker went on, so check the official record before you rely on it. "(continued)" alone means the speech carries on from the part before. "[procedural]" text is the clerk's record, or text whose speaker the source does not name. Never attribute it to a person.
 
 Citing: each speech has a "Cite speech" address. Copy it exactly. Do not work it out from the speech number. Give the speaker, the date, the report id, and the column or page number where one is shown. Quote exactly, and attribute every quotation to the named speaker. To let others check the text, add the SHA-256 digest from the end of the report.
 
@@ -44,8 +44,9 @@ Every request is a plain GET, and the token is part of the path. Make one reques
 
 - Search: {BASE_URL}/a/{TOKEN}/search?q=YOUR+QUERY
 - One Bill: {BASE_URL}/a/{TOKEN}/bill/penal-code-amendment-bill (the title in lower case with hyphens; an Act's name also works)
+- Lists: {BASE_URL}/a/{TOKEN}/bills, /years, /concepts, /word/WORD
 - One sitting: {BASE_URL}/a/{TOKEN}/date/YYYY-MM-DD
-- One report: {BASE_URL}/a/{TOKEN}/report/REPORT_ID (add ?part=N for one part of a long report, HTML only)
+- One report: {BASE_URL}/a/{TOKEN}/report/REPORT_ID (add ?part=N for one part of a long report in HTML; JSON and text always give the whole report)
 
 Add format=json or format=text to any of these for structured data or plain text. Use "?" for the first parameter and "&" after that.
 

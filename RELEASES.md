@@ -33,7 +33,7 @@ No image yet. Rollback: revert the two parser commits; the old digests return.
   turns in this format. Named text rises from 68.9% to 99.9%.
 - **New JSON keys, all additive:** `parser_version` on the report;
   `speaker_basis` ("stated", "continued" or null) and `locators` on each
-  speech. HTML shows `[Column N]` and `[Page N]`, and "Mr X (continued)" in
+  speech. HTML shows `[Column N]` and `[Page N]`, and "Mr X (continued, speaker inferred)" in
   headings and the speaker index.
 
 **Effect on digests and links:**

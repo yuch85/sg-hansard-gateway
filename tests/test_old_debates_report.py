@@ -52,11 +52,11 @@ def test_report_route_html_shows_name_and_numbers(client_with_index: TestClient)
     assert response.status_code == 200
     page = BeautifulSoup(response.text, "lxml")
     headings = [h.get_text(" ", strip=True) for h in page.select("article.speech h3")]
-    assert "Mr Hri Kumar Nair (continued)" in headings
+    assert "Mr Hri Kumar Nair (continued, speaker inferred)" in headings
     assert "Mr K Shanmugam" in headings
     assert "[Page 1128]" in page.get_text(" ", strip=True)
     toc = [a.get_text(" ", strip=True) for a in page.select("nav.toc a")]
-    assert any("Mr Hri Kumar Nair (continued)" in entry for entry in toc)
+    assert any("Mr Hri Kumar Nair (continued, speaker inferred)" in entry for entry in toc)
 
 
 def test_report_route_html_adds_name_to_a_role_only_label(client_with_index: TestClient) -> None:

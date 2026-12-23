@@ -167,7 +167,7 @@ def test_evidence_bill_quotation_and_continued_turn(evidence: HansardReport) -> 
     assert any(p.startswith('"The significance of these questions') for p in lee.paragraphs)
     continued = [s for s in evidence.speeches if s.speaker_basis == "continued"]
     assert [(s.speaker_original, s.speaker_name, display_name(s)) for s in continued] == [
-        (None, "Mr Hri Kumar Nair", "Mr Hri Kumar Nair (continued)"),
+        (None, "Mr Hri Kumar Nair", "Mr Hri Kumar Nair (continued, speaker inferred)"),
     ]
 
 

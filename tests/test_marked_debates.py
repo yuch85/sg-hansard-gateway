@@ -115,7 +115,7 @@ def test_turn_after_a_page_break_continues_the_speaker(health: HansardReport) ->
         None, "Mr Khaw Boon Wan", None,
     )
     assert continued.speaker_basis == "continued"
-    assert display_name(continued) == "Mr Khaw Boon Wan (continued)"
+    assert display_name(continued) == "Mr Khaw Boon Wan (continued, speaker inferred)"
     assert continued.paragraphs[0].startswith("Quietly and unglamorously")
 
 
@@ -160,7 +160,7 @@ def test_report_route_names_continued_turn_and_numbers(client_with_index: TestCl
     assert continued["locators"][0] == {"kind": "column", "number": 1262, "paragraph": 0}
     soup = BeautifulSoup(page.text, "lxml")
     headings = [h.get_text(" ", strip=True) for h in soup.select("article.speech h3")]
-    assert "Mr Khaw Boon Wan (continued)" in headings
+    assert "Mr Khaw Boon Wan (continued, speaker inferred)" in headings
     text = soup.get_text(" ", strip=True)
     assert "Column: 1261" in text
     assert "[Column 1261] Column: 1261" not in text
