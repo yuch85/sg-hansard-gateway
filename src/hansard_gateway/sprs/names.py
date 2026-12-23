@@ -97,7 +97,8 @@ def display_name(speech: Speech) -> str | None:
     """The one label shown for a turn in headings, the speaker index and text.
 
     The printed label, with the name added when the label lacks one; a
-    continued turn has no printed label, so it shows its name or role.
+    continued turn has no printed label, so it shows its name or role and says
+    that the speaker is inferred.
     """
     shown = speech.speaker_original
     name = speech.speaker_name
@@ -105,5 +106,5 @@ def display_name(speech: Speech) -> str | None:
         shown = f"{shown} ({name})"
     shown = shown or name or speech.speaker_role
     if shown and speech.speaker_basis == "continued":
-        shown = f"{shown} (continued)"
+        shown = f"{shown} (continued, speaker inferred)"
     return shown

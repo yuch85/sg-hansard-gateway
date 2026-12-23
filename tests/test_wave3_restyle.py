@@ -187,7 +187,7 @@ def test_nonreport_machine_surface_zero_diff_vs_wave0(
             f"{name}: nav_strip must stay 2 (top+bottom, R8)"
         )
         for corr in surface["correspondence"]:
-            assert corr["u_twin"] and corr["u_index"] >= 0, (
+            assert corr["u_twin"], (
                 f"{name}: an absolute token href lost its .u twin: "
                 f"{corr['href']}"
             )

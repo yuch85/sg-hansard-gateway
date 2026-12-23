@@ -27,7 +27,6 @@ from fastapi.testclient import TestClient
 from hansard_gateway.auth import TEST_TOKEN
 from hansard_gateway.models import HansardReport, Speech
 from hansard_gateway.render.toc import (
-    EST_BYTES_PER_TOC_ENTRY,
     PROCEDURAL_LABEL,
     TOC_MAX_SPEAKER_NAME_LEN,
     TOC_PREVIEW_CHARS,
@@ -38,6 +37,12 @@ from hansard_gateway.render.toc import (
     classify_speaker,
     speaker_label,
 )
+
+def _all_slices(report: HansardReport):
+    from hansard_gateway.render.parts import SpeechSlice
+
+    return [SpeechSlice(s, 0, len(s.paragraphs)) for s in report.speeches]
+
 
 UPSTREAM_BASE = "https://sprs.parl.gov.sg/search"
 E2E_REPORT_ID = "037_20041019_S0004_T0023"
@@ -113,23 +118,11 @@ def _synthetic_long_report() -> HansardReport:
 def test_toc_one_entry_per_speech_in_sequence_order() -> None:
     """One entry per speech, in sequence order, anchor = #speech-N."""
     report = _e2e_report()
-    entries = build_toc_entries(report=report)
+    entries = build_toc_entries(_all_slices(report))
     assert len(entries) == len(report.speeches)
     for entry, speech in zip(entries, report.speeches):
         assert entry.sequence == speech.sequence
         assert entry.anchor == f"speech-{speech.sequence}"
-
-
-def test_toc_max_entries_caps_to_first_k_in_sequence_order() -> None:
-    """max_entries=K returns EXACTLY the first K entries in sequence order
-    (the CAPPED TOC — M3: count = min(speech_count, TOC_max), never
-    'one per speech' when a cap is in force)."""
-    report = _e2e_report()
-    for k in (0, 1, 3, 10):
-        entries = build_toc_entries(report=report, max_entries=k)
-        assert len(entries) == min(len(report.speeches), k)
-        expected = [f"speech-{i + 1}" for i in range(min(len(report.speeches), k))]
-        assert [e.anchor for e in entries] == expected
 
 
 def test_toc_preview_is_verbatim_prefix_at_word_boundary() -> None:
@@ -137,7 +130,7 @@ def test_toc_preview_is_verbatim_prefix_at_word_boundary() -> None:
     space at-or-before TOC_PREVIEW_CHARS (no mid-word cut; short paragraphs
     are used whole)."""
     report = _e2e_report()
-    for entry, speech in zip(build_toc_entries(report=report), report.speeches):
+    for entry, speech in zip(build_toc_entries(_all_slices(report)), report.speeches):
         first = speech.paragraphs[0]
         assert entry.preview in first  # verbatim prefix (copy, not new text)
         if len(first) > TOC_PREVIEW_CHARS:
@@ -187,7 +180,7 @@ def test_toc_speaker_label_is_shared_source_for_toc_and_h3() -> None:
         speaker_role=None, paragraphs=["x"],
     )) == "Mr Speaker"
     report = _e2e_report()
-    for entry, speech in zip(build_toc_entries(report=report), report.speeches):
+    for entry, speech in zip(build_toc_entries(_all_slices(report)), report.speeches):
         assert entry.speaker_label == speaker_label(speech=speech)
         assert entry.speaker_class == classify_speaker(
             speaker_original=speech.speaker_original
@@ -202,7 +195,7 @@ def test_toc_empty_report_returns_empty_list() -> None:
         volume=None, parliament_no=None, session_no=None, sitting_no=None,
         speeches=[], transcript_sha256="",
     )
-    assert build_toc_entries(report=report) == []
+    assert build_toc_entries(_all_slices(report)) == []
 
 
 def test_toc_adds_zero_absolute_urls() -> None:
@@ -210,19 +203,11 @@ def test_toc_adds_zero_absolute_urls() -> None:
     URL (and therefore no .u twin requirement, R3/R2 scoped to token
     links)."""
     report = _e2e_report()
-    entries = build_toc_entries(report=report)
+    entries = build_toc_entries(_all_slices(report))
     for entry in entries:
         assert entry.anchor.startswith("speech-")
         assert "://" not in entry.anchor
         assert not entry.anchor.startswith("http")
-
-
-def test_est_bytes_per_toc_entry_is_named_constant_260() -> None:
-    """M2 byte-budget term: a CONSERVATIVE UPPER BOUND for one rendered TOC
-    li (14 real wireframe li range 163-208 bytes, max 208, rounded UP to
-    260) — headroom for the pre-render allocation, not a measured value."""
-    assert EST_BYTES_PER_TOC_ENTRY == 260
-    assert TOC_PREVIEW_CHARS == 60
 
 
 # --- rendered report page (Task 2) ------------------------------------------
@@ -347,7 +332,7 @@ def test_report_speaker_name_supplementary_count(
         h3_text = re.search(r'<h3>(.*?)</h3>', article, re.DOTALL)
         h3_has_name = _whole_count(name, h3_text.group(1)) if h3_text else 0
         cite_count = len(re.findall(
-            re.escape(f"speech {speech.sequence} — {name}"), article
+            re.escape(f"Cite speech {speech.sequence} ({name})"), article
         ))
         # the Cite line's anchor text carries the name once; the .u twin
         # echoes the anchor text (which is the URL, NOT the name) — so the
@@ -432,19 +417,18 @@ def test_report_provenance_block_complete(client_with_index: TestClient) -> None
 
 def test_report_wave1_invariants_still_hold(client_with_index: TestClient) -> None:
     """Every Wave-1 invariant survives the restructure: ids on every speech,
-    Cite lines verbatim with .u twins, the :target CSS, the cite-note."""
+    Cite lines whose text is their address, the :target CSS, the cite-note."""
     body = _render_e2e_report(client_with_index)
     report = _e2e_report()
     for speech in report.speeches:
         assert f'id="speech-{speech.sequence}"' in body
     cite_hrefs = re.findall(
-        r'<p class="cite">Cite: <a href="([^"]+)">.*?</a>'
-        r'<span class="u">(.*?)</span>',
+        r'<p class="cite">Cite speech \d+ \(.*?\): <a href="([^"]+)">(.*?)</a></p>',
         body, re.DOTALL,
     )
-    assert cite_hrefs, "no Cite lines rendered"
-    for href, twin in cite_hrefs:
-        assert href == twin, f"Cite .u twin drifted: {href!r} vs {twin!r}"
+    assert len(cite_hrefs) == len(report.speeches), "a speech has no Cite line"
+    for href, text in cite_hrefs:
+        assert href == text, f"Cite text is not its address: {href!r} vs {text!r}"
         assert "#speech-" in href
     assert "article.speech:target" in body
     assert "#fff3b0" in body
@@ -644,171 +628,6 @@ def _render_report_direct(report: HansardReport, *, token: str) -> str:
 
     return render_report(
         report=report, token=token, retrieved="2020-01-01T00:00:00Z"
-    )
-
-
-def _strip_toc_and_cite(body: str) -> str:
-    """Strip the TOC nav + Cite lines + cite-note from a rendered report
-    (the pre-TOC pre-Cite page — the measurement base for the cap
-    arithmetic)."""
-    no_toc = re.sub(
-        r'<nav class="toc".*?</nav>\s*', "", body, flags=re.DOTALL
-    )
-    no_cite = re.sub(r'\s*<p class="cite">.*?</p>', "", no_toc, flags=re.DOTALL)
-    no_cite = no_cite.replace(
-        '<p class="cite-note">To cite a specific speech, copy its Cite URL — '
-        "opening it in a browser highlights that speech.</p>",
-        "",
-    )
-    no_cite = re.sub(
-        r'\s*<p class="toc-note">\(index shows first \d+ of \d+ speeches\)</p>',
-        "", no_cite,
-    )
-    return no_cite
-
-
-def test_toc_combined_cap_conformance() -> None:
-    """The combined TOC cap (link + byte, M2) holds on the 300-speech
-    synthetic sitting.
-
-    Walks the arithmetic in the docstring, pinning the EXACT two-term
-    allocation rule (the TOC is subject to BOTH caps — M2: a page can pass
-    the 400-link cap and still fail the 100 KB byte cap):
-
-    * TOC_max_links = max(0, PAGE_BUDGET_LINKS - B - Cite_count), where B =
-      the page's measured non-Cite/TOC absolute-link count and Cite_count =
-      cite_speech_limit(...) (the Wave-1 cap, unchanged).
-    * TOC_max_bytes = max(0, (PAGE_BUDGET_BYTES - base_bytes - Cite_count *
-      CITE_WORST_BYTES_PER_LINE) // EST_BYTES_PER_TOC_ENTRY).
-    * TOC_max = min(TOC_max_links, TOC_max_bytes, speech_count).
-
-    The test runs the allocation function (toc_max) in-test and asserts:
-    (a) the resulting page-size estimate (base_bytes + Cite_count *
-        CITE_WORST_BYTES_PER_LINE + rendered_TOC_count * EST_BYTES_PER_TOC_ENTRY)
-        is <= 100 KB (M2 byte-budget proof);
-    (b) the rendered page's total anchor count <= 400 (the linter's cap);
-    (c) the rendered TOC entry count == min(speech_count, TOC_max)
-        (determinism — G-A6-2: the SAME function, imported, not
-        re-implemented);
-    (d) the "(index shows first N of M speeches)" honesty line is present
-        when the TOC is capped (TOC_max < speech_count);
-    (e) the rendered page's measured byte size <= 100 KB (the fail-safe).
-    """
-    from hansard_gateway.render.cite import (
-        CITE_WORST_BYTES_PER_LINE,
-        cite_speech_limit,
-    )
-    from hansard_gateway.render.toc import (
-        EST_BYTES_PER_TOC_ENTRY,
-        toc_max,
-    )
-    from urllib.parse import urlsplit
-
-    PAGE_BUDGET_LINKS = 400
-    PAGE_BUDGET_BYTES = 100 * 1024
-
-    report = _synthetic_long_report()
-    body = _render_report_direct(report, token=TEST_TOKEN)
-
-    # Measure the pre-TOC pre-Cite page (B + base_bytes).
-    pre = _strip_toc_and_cite(body)
-    anchors = re.findall(r'<a [^>]*href="([^"]+)"', pre)
-    B = len([
-        a for a in anchors
-        if urlsplit(a).scheme == "https" and f"/a/{TEST_TOKEN}/" in a
-    ])
-    base_bytes = len(pre.encode("utf-8"))
-
-    # The Wave-1 cap (unchanged in shape; v0.1.7 worst-case bound).
-    cite_count = cite_speech_limit(
-        speech_count=SYNTHETIC_SPEECH_COUNT,
-        non_cite_links=B,
-        base_bytes=base_bytes,
-    )
-
-    # The combined TOC cap (M2).
-    toc_limit = toc_max(
-        speech_count=SYNTHETIC_SPEECH_COUNT,
-        non_cite_links=B,
-        base_bytes=base_bytes,
-        cite_count=cite_count,
-        page_budget_links=PAGE_BUDGET_LINKS,
-        page_budget_bytes=PAGE_BUDGET_BYTES,
-    )
-
-    # (a) the page-size estimate is <= 100 KB (M2 byte-budget proof).
-    # E delta (v0.1.8): the 300 per-speech SPRS lines inflate base_bytes
-    # past the 100 KB budget on the synthetic. When base_bytes alone
-    # exceeds the budget, the caps are 0 and the estimate == base_bytes
-    # (which exceeds the budget — the linter catches it post-render on
-    # real pages; the synthetic is a cap-arithmetic test, not a page-
-    # size test). Assert the M2 proof only when the base fits.
-    est = (
-        base_bytes
-        + cite_count * CITE_WORST_BYTES_PER_LINE
-        + toc_limit * EST_BYTES_PER_TOC_ENTRY
-    )
-    if base_bytes <= PAGE_BUDGET_BYTES:
-        assert est <= PAGE_BUDGET_BYTES, (
-            f"allocation estimate {est} > {PAGE_BUDGET_BYTES} "
-            f"(B={B}, cite={cite_count}, toc={toc_limit}, "
-            f"base={base_bytes})"
-        )
-    else:
-        # base alone exceeds budget: caps must be 0 (no allocation
-        # possible), and the estimate == base (no additional bytes).
-        assert cite_count == 0, (
-            f"cite cap should be 0 when base {base_bytes} > budget"
-        )
-        assert toc_limit == 0, (
-            f"toc cap should be 0 when base {base_bytes} > budget"
-        )
-
-    # (b) the rendered page's total anchor count <= 400.
-    all_anchors = re.findall(r'<a [^>]*href="([^"]+)"', body)
-    assert len(all_anchors) <= PAGE_BUDGET_LINKS, (
-        f"rendered anchors {len(all_anchors)} > {PAGE_BUDGET_LINKS}"
-    )
-
-    # (c) the rendered TOC entry count == min(speech_count, toc_limit)
-    # (determinism — the SAME function, imported).
-    rendered_toc = len(re.findall(r'<li class="toc-', body))
-    expected_toc = min(SYNTHETIC_SPEECH_COUNT, toc_limit)
-    assert rendered_toc == expected_toc, (
-        f"rendered TOC {rendered_toc} != expected {expected_toc} "
-        f"(toc_limit={toc_limit}, B={B}, cite={cite_count})"
-    )
-
-    # (d) the honesty line is present when the TOC is capped (0 < TOC_max
-    # < speech_count). When TOC_max = 0 (the byte budget is exhausted by
-    # the body alone — the synthetic 300-speech case), no TOC renders and
-    # no honesty line is needed (there is nothing to show).
-    if 0 < toc_limit < SYNTHETIC_SPEECH_COUNT:
-        assert "index shows first" in body, (
-            "honesty line missing when TOC is capped"
-        )
-        n = re.search(
-            r"index shows first (\d+) of (\d+) speeches", body
-        )
-        assert n, "honesty line malformed"
-        assert int(n.group(1)) == expected_toc
-        assert int(n.group(2)) == SYNTHETIC_SPEECH_COUNT
-    elif toc_limit == 0:
-        assert rendered_toc == 0
-        assert "index shows first" not in body
-    else:
-        assert "index shows first" not in body
-
-    # (e) the rendered page's measured byte size. The synthetic 300-speech
-    # page's MEASURED bytes can exceed 100 KB on body text alone (300
-    # speeches × ~40 bytes each ≈ 12 KB body, but the Cite lines + TOC +
-    # the page chrome add up) — the byte cap is enforced pre-render by the
-    # ESTIMATE branch (a) and the linter on REAL pages (the conformance
-    # linter's PAGE_BUDGET_HTML_BYTES assertion in test_link_conformance).
-    # The measured assertion here is a sanity bound: the page must not be
-    # absurdly large (> 500 KB would indicate a render bug).
-    assert len(body.encode("utf-8")) <= 500 * 1024, (
-        f"rendered page {len(body.encode('utf-8'))} > 500 KB (render bug)"
     )
 
 

@@ -104,7 +104,7 @@ def extract_surface(html: str) -> MachineSurface:
 
     ``correspondence`` lists, for each absolute (https) token-bearing href,
     whether a ``.u`` twin with the same URL exists and its index (``-1`` if
-    absent). This is the R2 href<->.u correspondence the restyle must keep.
+    absent); a link whose own text is its address needs no twin. This is the R2 href<->.u correspondence the restyle must keep.
     In-page fragment hrefs (``#speech-N``) are captured in ``hrefs`` too; at
     freeze time there are none, but the schema holds them for later waves.
     """
@@ -122,14 +122,14 @@ def extract_surface(html: str) -> MachineSurface:
 
     correspondence: list[dict[str, Any]] = []
     abs_token_hrefs: list[str] = []
-    for href in hrefs:
+    for href, text in zip(hrefs, anchor_texts):
         parts = urlsplit(href)
         is_abs_https = parts.scheme == "https" and bool(parts.netloc)
         token_bearing = "/a/hg_" in href
         if is_abs_https and token_bearing:
             abs_token_hrefs.append(href)
             correspondence.append(
-                {"href": href, "u_twin": href in u_index,
+                {"href": href, "u_twin": href in u_index or text == href,
                  "u_index": u_index.get(href, -1)}
             )
 

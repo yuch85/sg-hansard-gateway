@@ -25,9 +25,6 @@
       </li>
       {% endfor %}
     </ol>
-    {% if toc_dropped_count %}
-    <p class="toc-note">(index shows first {{ toc_entries|length }} of {{ toc_entries|length + toc_dropped_count }} speeches)</p>
-    {% endif %}
   </nav>
   {% endif %}
   <div class="masthead">
@@ -45,38 +42,43 @@
     <dt>Official SPRS record</dt>
     <dd>
       <a href="{{ report.source_url }}" rel="noopener noreferrer">{{ report.source_url }}</a>
-      <span class="u">{{ report.source_url }}</span>
       <small>(this section on the official site — opens in a normal browser; the id <code>{{ report.report_id }}</code> is the gateway's)</small>
     </dd>
   </dl>
+  {% if part_links %}
+  <section class="parts">
+    <p class="cite-note">This report is long. Read it in {{ part_links|length }} parts.</p>
+    <ol>
+      {% for link in part_links %}
+      <li><a href="{{ link.url }}">{{ link.label }}</a><span class="u">{{ link.url }}</span></li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% elif part %}
+  <p class="cite-note">Part {{ part }} of {{ part_count }}.
+    {% if prev_part_url %}<a href="{{ prev_part_url }}">Previous part</a><span class="u">{{ prev_part_url }}</span>{% endif %}
+    {% if next_part_url %}<a href="{{ next_part_url }}">Next part</a><span class="u">{{ next_part_url }}</span>{% endif %}
+    <a href="{{ self_url }}">Full report</a><span class="u">{{ self_url }}</span></p>
+  {% endif %}
   <section id="transcript">
     <h2>Transcript</h2>
-    {% if cite_note %}
     <p class="cite-note">To cite a specific speech, copy its Cite URL — opening it in a browser highlights that speech.</p>
-    {% endif %}
-    {% for speech in report.speeches %}
-    {% set cite = speech_cites[loop.index0] %}
-    <article class="speech {{ classify_speaker(speaker_original=speech.speaker_original or speech.speaker_name or speech.speaker_role) }}" id="speech-{{ speech.sequence }}">
+    {% for item in slices %}
+    {% set speech = item.speech %}
+    {% set label = speaker_label(speech=speech) %}
+    <article class="speech {{ classify_speaker(speaker_original=speech.speaker_original or speech.speaker_name or speech.speaker_role) }}"{% if not item.continued %} id="speech-{{ speech.sequence }}"{% endif %}>
       <header class="sp-head">
         <span class="turn">{{ speech.sequence }}</span>
-        <h3>{{ speaker_label(speech=speech) }}</h3>
-        <!-- E-sem (v0.1.8): "Official SPRS record" per speech — the SPRS SECTION
-             route containing this speech (report.source_url, built by
-             topic_source_url at parse time). NOT a per-speaker deep link;
-             SPRS has no per-speaker anchor. Same URL for every speech on the
-             page (report granularity == SPRS topic granularity, a4 finding).
-             UNCONDITIONAL so measure_non_cite_page() with speech_cites=[]
-             sees exactly N lines (E-meas regression). -->
-        <p class="sp-sprs">Official SPRS record
-          <a href="{{ report.source_url }}" rel="noopener noreferrer">Official SPRS record</a>
-          <span class="u">{{ report.source_url }}</span></p>
-        {% if cite is defined and cite[0] is not none %}
-        <p class="cite">Cite: <a href="{{ cite[0] }}">{{ cite[1] }}</a><span class="u">{{ cite[0] }}</span></p>
-        {% endif %}
+        <h3>{% if item.continued %}speech {{ speech.sequence }}, {{ label }} (continued){% else %}{{ label }}{% endif %}</h3>
+        <p class="sp-sprs"><a href="{{ report.source_url }}" rel="noopener noreferrer">Official SPRS record</a></p>
+        <p class="cite">Cite speech {{ speech.sequence }} ({{ label }}): <a href="{{ cite_url(speech.sequence) }}">{{ cite_url(speech.sequence) }}</a></p>
       </header>
-      {% for paragraph in speech.paragraphs %}
-      {% set at = loop.index0 %}
-      <p>{% for loc in speech.locators if loc.paragraph == at and not paragraph.startswith(loc.kind|capitalize) %}<small>[{{ loc.kind|capitalize }} {{ loc.number }}]</small> {% endfor %}{{ paragraph }}</p>
+      {% for paragraph in speech.paragraphs[item.start:item.end] %}
+      {% set at = item.start + loop.index0 %}
+      {% set text = clean(paragraph) %}
+      {% if text %}
+      <p>{% for loc in speech.locators if loc.paragraph == at and not paragraph.startswith(loc.kind|capitalize) %}<small>[{{ loc.kind|capitalize }} {{ loc.number }}]</small> {% endfor %}{{ text }}</p>
+      {% endif %}
       {% endfor %}
     </article>
     {% endfor %}

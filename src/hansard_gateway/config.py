@@ -143,9 +143,9 @@ class Settings:
     #: Max prefix depth a term is reachable at (spec §4.2; depth 5 confirmed against live SPRS).
     ladder_depth: int = 5
     #: A ladder or word page lists at most this many topics.
-    ladder_term_cap: int = 120
+    ladder_term_cap: int = 100
     #: Topics kept when a ladder page is over the cap.
-    ladder_truncate_at: int = 120
+    ladder_truncate_at: int = 100
     #: A child holding more than this many terms is "fat": Block B skip-level
     #: renders its grandchildren alongside it (skip-level addition).
     fat_branch_threshold: int = 2000

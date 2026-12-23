@@ -12,43 +12,51 @@ PART B is operator reference — do not paste it.
 
 --- PART A (paste this) ---
 
-You are researching Singapore Parliamentary debates (Hansard) through a gateway site at {BASE_URL}. The gateway has two access modes. Try MODE 1 first. If your environment refuses to open the start URL (e.g. "not accessible via this tool"), say so in one line and switch to MODE 2 — do not keep retrying MODE 1.
+You are researching Singapore Parliamentary debates (Hansard, 1955 to the latest sitting) through a gateway site at {BASE_URL}. There are two access modes. Try MODE 1 first. If your tool refuses to open the start URL, say so in one line and switch to MODE 2. Do not keep retrying MODE 1.
 
-MODE 1 — Click-only navigation (for web-browsing tools that can only open a given URL and follow rendered links)
+MODE 1: follow links (for tools that open a given URL and the links on it)
 
 Start here: {BASE_URL}/a/{TOKEN}/
 
-Navigation rule, important: do not construct, guess, edit or complete any URL. Requests to URLs you assemble yourself will fail. Open the URL above, then move only by following links that appear on the page you are reading. Every page gives you the links you need.
+Open only links that a page shows you. Do not build, guess, or edit a URL. If a route fails, go back to the start page and take another one.
 
-To find a topic: on the start page, use "Find a topic by word". Pick any distinctive word from what you are researching and follow its first letter, then narrow letter by letter until you see the topic listed. Click the topic to get search results. Any word in the topic works, so if one word does not appear, try another.
+Pick the route that fits what you know:
 
-To read a debate: follow a search result link to the full transcript. The page gives you links to the rest of that sitting, to related topics, and to a JSON version.
+1. You know the Bill. Open "Bills", then its first letter, then its title. Titles are in alphabetical order, and a letter can run to several pages, so follow "Next" before you decide that a Bill is not there. The Bill page lists its reports with the best first. The debate is usually in the second reading. A first reading only introduces the Bill.
+2. You know the Act, not the amending Bill. Open its Bill page and look under "Bills with the same parent name". Bills that amend many Acts at once do not name them, so also try a topic.
+3. You know a legal concept. Open "Legal concepts" for ready-made full-text searches. If yours is not listed, use route 5.
+4. You know the date. Open "Years", then the year, then the sitting.
+5. You know only a subject. Under "Find a topic by word", follow the letters of a distinctive word, then the word itself. Each word page starts with a link that searches the full text of the debates for it.
 
-Citing specific speeches: each report has a JSON version (the "JSON" link at the bottom of the page, or `?format=json`). Example: `{BASE_URL}/a/{TOKEN}/report/bill-774?format=json`. In that JSON, every speech object has a "cite_url" field. When you cite a specific speech to support a point, copy the cite_url value verbatim from that speech's JSON object — do not derive it from the speech number, the speaker's order, or its position in the page. Opening it in a browser scrolls to and highlights that speech. Do not invent or edit these URLs.
+Reading a search page: reports whose title matches come first, then the most relevant debates, then the rest by date. Use the year links to narrow, and "Next" to go on. The page says when a search stopped early.
 
-Work like a researcher: start broad, read the promising transcripts in full, and note who said what and on what date. Cite the report id and the SHA-256 digest shown in the transcript footer so claims can be re-verified. Quote sparingly and attribute every quote to a named speaker and date.
+Reading a report:
 
-If something fails: never retry by inventing a different URL. Go back to the start page or use the "Navigate" bar at the top of any page, and take a different route. If a search returns nothing, the page will suggest alternatives — follow one.
+- A long report starts with links to its parts. Read the parts one by one, because your tool may cut a long page short. Do not conclude that something was not said until you have read every part.
+- "Report 2 of 4 in this debate" means the debate continues in other reports. Follow the links to the others before you summarise it.
+- Each speech is headed with its speaker. "(continued, speaker inferred)" means the record printed no name there and the gateway inferred that the last speaker went on, so check the official record before you rely on it. "(continued)" alone means the speech carries on from the part before. "[procedural]" text is the clerk's record, or text whose speaker the source does not name. Never attribute it to a person.
 
-MODE 2 — Direct GET requests (for environments that can make HTTP GET requests: code tools, API tools, or anything that can fetch a URL directly)
+Citing: each speech has a "Cite speech" address. Copy it exactly. Do not work it out from the speech number. Give the speaker, the date, the report id, and the column or page number where one is shown. Quote exactly, and attribute every quotation to the named speaker. To let others check the text, add the SHA-256 digest from the end of the report.
 
-Base pattern (every request is a plain GET; the token is part of the path):
+MODE 2: direct GET requests (for tools that can request any URL)
 
-Search: {BASE_URL}/a/{TOKEN}/search?q=YOUR+QUERY
-Sitting table of contents: {BASE_URL}/a/{TOKEN}/date/YYYY-MM-DD
-One report/transcript: {BASE_URL}/a/{TOKEN}/report/REPORT_ID
+Every request is a plain GET, and the token is part of the path. Make one request at a time.
 
-Optional format on any of the three: append `?format=json` (structured results, or the full transcript as JSON with a transcript_sha256 field) or `?format=text` (plain text). Use `&format=…` instead of `?format=…` only when the URL already has a query string.
+- Search: {BASE_URL}/a/{TOKEN}/search?q=YOUR+QUERY
+- One Bill: {BASE_URL}/a/{TOKEN}/bill/penal-code-amendment-bill (the title in lower case with hyphens; an Act's name also works)
+- Lists: {BASE_URL}/a/{TOKEN}/bills, /years, /concepts, /word/WORD
+- One sitting: {BASE_URL}/a/{TOKEN}/date/YYYY-MM-DD
+- One report: {BASE_URL}/a/{TOKEN}/report/REPORT_ID (add ?part=N for one part of a long report in HTML; JSON and text always give the whole report)
 
-Search parameters (all optional): &from=YYYY-MM-DD &to=YYYY-MM-DD &speaker=NAME &page=N &limit=50 (limit max 50; the default page shows the top 50 of the estimated total, and larger result sets offer rendered page links — in MODE 2 just increase page).
+Add format=json or format=text to any of these for structured data or plain text. Use "?" for the first parameter and "&" after that.
 
-Report ids look like bill-773, bill-intro-668, or 037_20041019_S0004_T0023. You get them from search results (the link id) or from a sitting TOC.
+Search options: from=YYYY-MM-DD, to=YYYY-MM-DD, speaker=NAME, page=N. JSON results give "filters" (what was applied), "page_count", "truncated" (true when the search stopped early), and for each hit a "stage" ("introduction", "second_reading", "third_reading", "other", or null when unknown).
 
-Rate limits are generous (300 requests/min, 5000/day) but stay sensible. Errors come back as JSON: {"error": {"code": "not_found|invalid_parameter|rate_limited|upstream_unavailable", "message": ..., "retryable": true/false}} — retry with backoff only when retryable is true.
+Report JSON gives each speech a "cite_url", "speaker_original" (as printed), "speaker_name", "speaker_role", "speaker_basis" ("stated", "continued" for an inferred speaker, or null for no named speaker), and "locators" (column or page numbers).
 
-Research the same way in either mode: start with a search on a distinctive phrase, open the promising reports, and cite report id + date + speaker + the SHA-256 footer digest from every transcript you rely on.
+Report ids look like bill-773, bill-intro-668, or 037_20041019_S0004_T0023. Take them from results. Limits are 300 requests a minute and 5,000 a day. Errors are JSON with a "retryable" flag. Wait and retry only when it is true.
 
---- END PART A ---
+In either mode: the links on every page contain a private access token. Do not publish them or put them in a document for others. For a public reference, use the official SPRS link shown on the report.
 
 --- PART B (operator reference — do not paste) ---
 
@@ -62,8 +70,12 @@ Research the same way in either mode: start with a search on a distinctive phras
   is advisory retrieval policy.
 - Tokens rotate without downtime to the URL pattern: `hg-tokens rotate <label>`
   prints the new plaintext once; old tokens 404 immediately after.
-- Cite lines on the HTML report page are PRESENTATION and page-budget-capped:
-  a large report may show zero of them (e.g. a 150 KB base page renders at
-  cap 0 at any per-line constant). The JSON `cite_url` is UNIVERSAL — every
-  speech object always carries one (v0.1.7 c9), so cite from the JSON, never
-  from the presence or absence of HTML Cite lines.
+- Screenshots and copied text show the token, because every link prints its
+  address for clients that see only text. Rotate a token that has leaked.
+- Digests: `parser_version` is `sprs-2.0`. For many reports before September
+  2012 the `transcript_sha256` differs from one recorded earlier, because lost
+  text was restored or a debate was split into speeches. In reports from 1955
+  to 2003 and October 2011 to August 2012 the speech numbers changed too. See
+  [RELEASES](../RELEASES.md).
+- To add a legal concept, edit `src/hansard_gateway/concepts.py` and run
+  `scripts/check_concepts.py` against a running gateway.

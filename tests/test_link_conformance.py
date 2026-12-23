@@ -16,6 +16,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+
+import pytest
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Optional
@@ -173,7 +176,9 @@ def _lint_anchors(
             violations.append((i, "R3", f"missing request token: {href!r}"))
         if "/a/hg_" in href and f"/a/{token}/" not in href:
             violations.append((i, "R3", f"foreign token: {href!r}"))
-        if href in parser.twins:
+        if a["text"] == href:
+            pass
+        elif href in parser.twins:
             parser.twins.remove(href)
         else:
             violations.append((i, "R2", f"no visible .u twin: {href!r}"))
@@ -453,136 +458,63 @@ def _render_report_direct(report: Any, *, token: str) -> str:
     )
 
 
-def test_cite_cap_conformance() -> None:
-    """The cap rule holds numerically on a 300-speech synthetic sitting.
+def _text_chars(body: str) -> int:
+    body = re.sub(r"<(style|script)[^>]*>.*?</\1>", "", body, flags=re.DOTALL)
+    return len(unescape(re.sub(r"<[^>]+>", "", body)))
 
-    Renders the report through the real render layer, then asserts:
-    (a) the link cap holds (≤400) — the byte cap is verified as an
-        ESTIMATE-BRANCH invariant below (the pre-render estimate is a
-        conservative upper bound: a synthetic 300-speech page with 170 Cite
-        lines + ~40 KB of body text legitimately exceeds 100 KB on the body
-        alone, so the byte cap is asserted on the estimate branch, not on the
-        synthetic's measured bytes);
-    (b) the rendered Cite-line count == cite_speech_limit(...) recomputed with
-        the SAME inputs (the cap function, imported, not re-implemented —
-        G-A6-2 determinism);
-    (c) every rendered Cite line's href carries the request token (R3) and has
-        a .u twin (R2);
-    (d) speeches past the cap have NO Cite line but DO keep id="speech-N"
-        (ids are uncapped — the cap limits rendered Cite LINKS only).
-    """
-    from hansard_gateway.render.cite import (
-        build_cite_context,
-        cite_speech_limit,
-    )
+
+def _synthetic_big_speech_report() -> Any:
+    from dataclasses import replace
+
+    from hansard_gateway.models import Speech
 
     report = _synthetic_long_report()
-    body = _render_report_direct(report, token=TEST_TOKEN)
+    big = Speech(
+        sequence=len(report.speeches) + 1, speaker_original="Mr Long (PPM)",
+        speaker_name=None, speaker_role=None,
+        paragraphs=[f"Long paragraph {i}. " + "word " * 300 for i in range(50)],
+    )
+    return replace(report, speeches=[*report.speeches, big])
 
-    # (a) the link cap.
-    parser = _AnchorParser()
-    parser.feed(body)
-    assert len(parser.anchors) <= PAGE_BUDGET_LINKS, (
-        f"synthetic page over link budget: {len(parser.anchors)}"
-    )
 
-    # (b) rendered Cite count == the cap function's own output. Recompute
-    # with the same inputs the render layer used: non-Cite links = total
-    # anchors minus the rendered Cite lines; base_bytes = page size minus the
-    # rendered Cite-line bytes (each Cite line contributes its anchor + twin).
-    # Count Cite LINES precisely: each is <p class="cite">Cite: <a …
-    # (a bare class="cite" count would also match .cite-note / .cite a
-    # occurrences, and the linter's own cap counts <a> anchors, not <p>).
-    cite_count = len(re.findall(r'<p class="cite">Cite: <a ', body))
-    # (b) determinism (G-A6-2): the rendered Cite count == the cap function's
-    # output at the SAME inputs the render layer used. The render layer
-    # measures the PRE-CITE page (measure_non_cite_page: the page's absolute
-    # link count + byte size, without Cite lines). Recompute those exact
-    # inputs from the final page: strip the Cite lines + the cite-note
-    # (rendered only when a Cite line exists), then count the absolute
-    # (https) links — ALL of them, token-bearing or not (the linter's own
-    # §7.1 link cap counts every anchor, and the 2 SPRS provenance links are
-    # absolute https). Each Cite line adds exactly one absolute anchor.
-    cite_line_re = re.compile(r"\s*<p class=\"cite\">.*?</p>", re.DOTALL)
-    pre_cite = cite_line_re.sub("", body).replace(
-        '<p class="cite-note">To cite a specific speech, copy its Cite URL — '
-        "opening it in a browser highlights that speech.</p>\n    ",
-        "",
-    )
-    # E delta (v0.1.8): the per-speech SPRS line is UNCONDITIONAL in the
-    # template — it is present in BOTH the pre-Cite measurement render
-    # (speech_cites=[]) and the final render. The cap arithmetic is
-    # unaffected (SPRS URLs are external, not /a/hg_), so stripping the
-    # Cite lines is sufficient; the SPRS lines stay in pre_cite exactly as
-    # they were in measure_non_cite_page's render. (No extra stripping
-    # needed — the E-meas invariant is that they are ALWAYS present.)
-    pre_cite_parser = _AnchorParser()
-    pre_cite_parser.feed(pre_cite)
-    # The render layer's measurement (measure_non_cite_page) counts the
-    # page's TOKEN-BEARING absolute links (B in the cap rule) — not the
-    # 2 external SPRS provenance links. Count the same set:
-    non_cite_links = len([
-        a for a in pre_cite_parser.anchors
-        if urlsplit(a["href"]).scheme == "https"
-        and f"/a/{TEST_TOKEN}/" in a["href"]
-    ])
-    base_bytes = len(pre_cite.encode("utf-8"))
-    from hansard_gateway.render.cite import CITE_WORST_BYTES_PER_LINE
+@pytest.mark.parametrize("make", [_synthetic_long_report, _synthetic_big_speech_report])
+def test_every_part_is_inside_both_budgets(make) -> None:
+    """Each part holds its paragraphs once, in order, fits 100 KB, 400 links
+    and 44,000 visible characters with the longest token, and every speech
+    has a cite link on its part."""
+    from hansard_gateway.render import render_report, split_report
 
-    expected = cite_speech_limit(
-        speech_count=SYNTHETIC_SPEECH_COUNT,
-        non_cite_links=non_cite_links,
-        base_bytes=base_bytes,
-    )
-    assert cite_count == expected, (
-        f"rendered Cite lines {cite_count} != cap function {expected} "
-        f"(non_cite_links={non_cite_links}, base_bytes={base_bytes}, "
-        f"worst={CITE_WORST_BYTES_PER_LINE})"
-    )
+    token = "hg_" + "x" * (settings.token_max_len - 3)
+    report = make()
+    parts = split_report(report)
+    assert len(parts) > 1
+    seen = [
+        (s.speech.sequence, p)
+        for part in parts for s in part.slices
+        for p in s.speech.paragraphs[s.start:s.end]
+    ]
+    assert seen == [(s.sequence, p) for s in report.speeches for p in s.paragraphs]
+    for part in parts:
+        body = render_report(report=report, token=token, retrieved="x", part=part.number)
+        assert not _lint_html(body, token=token, base=settings.public_base_url.rstrip("/"))
+        assert len(body.encode()) <= PAGE_BUDGET_HTML_BYTES
+        assert _text_chars(body) <= 44_000
+        for s in part.slices:
+            assert f"Cite speech {s.speech.sequence} (" in body
+        assert 'class="toc"' in body
 
-    # (c) every Cite line: token in href (R3) + .u twin (R2).
-    cite_hrefs = re.findall(r'<p class="cite">.*?href="([^"]+)"', body)
-    for href in cite_hrefs:
-        assert f"/a/{TEST_TOKEN}/" in href, f"Cite href missing token: {href}"
-        assert href in parser.twins, f"Cite href missing .u twin: {href}"
 
-    # (d) uncapped ids: every speech keeps id="speech-N" whether or not cited.
-    for n in range(1, SYNTHETIC_SPEECH_COUNT + 1):
-        assert f'id="speech-{n}"' in body, f"missing id speech-{n}"
-    # And the past-cap speeches really have no Cite line.
-    assert cite_count < SYNTHETIC_SPEECH_COUNT, (
-        "cap should bind on a 300-speech sitting"
-    )
-    # Cross-check with build_cite_context (the context builder's own None
-    # placement matches the rendered Cite count).
-    urls, _labels = build_cite_context(
-        report=report, token=TEST_TOKEN,
-        non_cite_links=non_cite_links, base_bytes=base_bytes,
-    )
-    assert sum(1 for u in urls if u is not None) == cite_count
+def test_full_page_of_long_report_has_part_links_and_every_cite() -> None:
+    from hansard_gateway.render import render_report
 
-    # (e) the byte branch of the cap is a real bound: the cap function must
-    # reduce the limit when the estimated Cite bytes exceed the headroom.
-    # (The synthetic page's MEASURED bytes can exceed 100 KB on body text
-    # alone — the byte cap is enforced pre-render by the ESTIMATE branch, and
-    # post-render by the linter on real pages.)
-    # E delta (v0.1.8): the 300 per-speech SPRS lines inflate base_bytes
-    # past the 100 KB budget, so `expected` can be 0. The tight_limit
-    # assertion (byte branch binds) is independent of `expected` — assert
-    # it directly, and only assert the reduction when expected > 0.
-    from hansard_gateway.render.cite import CITE_WORST_BYTES_PER_LINE
-
-    tight_base = PAGE_BUDGET_HTML_BYTES - CITE_WORST_BYTES_PER_LINE * 2
-    tight_limit = cite_speech_limit(
-        speech_count=SYNTHETIC_SPEECH_COUNT,
-        non_cite_links=non_cite_links,
-        base_bytes=tight_base,
-    )
-    assert tight_limit == 2, (
-        f"byte branch should bind at base={tight_base}: got {tight_limit}"
-    )
-    if expected > 0:
-        assert tight_limit < expected, "byte branch must reduce the limit"
+    token = "hg_" + "x" * (settings.token_max_len - 3)
+    report = _synthetic_long_report()
+    body = render_report(report=report, token=token, retrieved="x")
+    assert "This report is long. Read it in" in body
+    assert 'class="toc"' not in body
+    assert body.index("?part=1") < 44_000
+    assert body.count("Cite speech ") == len(report.speeches)
+    assert 'id="speech-1"' in body and f'id="speech-{len(report.speeches)}"' in body
 
 
 def _style_blocks(html: str) -> list[str]:
