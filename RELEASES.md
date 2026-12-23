@@ -5,6 +5,53 @@ points at the newest release. The gateway is a self-contained container —
 upgrading is `docker pull` + recreate (your `/data` volume carries the index
 and tokens; no migration is needed between these releases).
 
+## Unreleased (old debates split into named speeches; lost text restored, 2003 to 2011)
+
+No image yet. Rollback: revert the two parser commits; the old digests return.
+
+**What changed (two parser changes, report JSON `parser_version` is now
+`sprs-2.0`):**
+
+- **1955 to September 2003 and October 2011 to August 2012.** The whole debate
+  used to be one speech. Each report is now split into one speech per speaker
+  or run of procedure, named from the label the page prints and, in the oldest
+  format, its inline comment. A role or name that the page does not print
+  stays null: nothing is taken from the "MPs Speaking" header. `Column: N` and
+  `Page: N` lines leave the text and become `locators` on the paragraph where
+  they take effect; a sentence they cut is rejoined. The date and title come
+  from the header table, then the report id, then the index; a report with no
+  date anywhere answers 502 instead of year 1.
+- **October 2003 to April 2011.** The parser no longer drops text outside
+  `<p>` blocks (45,000 of 1.08 million characters in a 55-report sample, 17,586
+  in one 2006 health debate) or the text before the first speaker marker. One
+  speech per `MP_NAME` marker, so numbering holds. `Column: N` lines stay in
+  the paragraphs, as before, and are also given as `locators`. A turn whose
+  marker is empty and which follows a page break continues the last named
+  speaker: `speaker_original` stays null, `speaker_name` and `speaker_role` are
+  filled, `speaker_basis` is `"continued"`. A turn that holds only procedure
+  stays unnamed. `speaker_name` and `speaker_role` are now filled for named
+  turns in this format. Named text rises from 68.9% to 99.9%.
+- **New JSON keys, all additive:** `parser_version` on the report;
+  `speaker_basis` ("stated", "continued" or null) and `locators` on each
+  speech. HTML shows `[Column N]` and `[Page N]`, and "Mr X (continued)" in
+  headings and the speaker index.
+
+**Effect on digests and links:**
+
+- Reports after 10 September 2012 keep their digest and numbering.
+- October 2003 to April 2011: in the 55-report sample 43 digests are unchanged
+  and 12 change, because text is restored. 54 speech counts are unchanged; one
+  report that showed no speeches shows one. A changed `transcript_sha256` on
+  these reports means restored text, not a different record; read
+  `parser_version` to tell.
+- 1955 to September 2003 and October 2011 to August 2012: the digest changes
+  because the paragraphs are now split and the column lines removed.
+- Old `#speech-1` links in these two formats still open the right report, but
+  now mark only its first turn. Links to later speeches did not exist before.
+- Known limit: a marker's speech keeps procedure that the source puts inside
+  it (for example "Question put, and agreed to."), because one speech per
+  marker is what keeps the numbering.
+
 ## 0.1.7 — 2026-09-21 (footer nav + slim byline, universal JSON citation, safe cite cap — mission 010 v0.1.7)
 
 Image: `ghcr.io/yuch85/sg-hansard-gateway:0.1.7` (= `:latest`)
