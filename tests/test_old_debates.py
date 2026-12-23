@@ -90,6 +90,7 @@ def _letters_in_page(html: str) -> collections.Counter[str]:
         ("old_debates/independence_bill_19651222.json", INDEPENDENCE_ID,
          "REPUBLIC OF SINGAPORE INDEPENDENCE BILL"),
         ("old_debates/evidence_bill_20120214.json", EVIDENCE_ID, "Evidence (Amendment) Bill"),
+        ("old_debates/isa_bill_19890125.json", "006_19890125_S0002_T0003", ""),
     ],
 )
 def test_every_character_appears_once(name: str, report_id: str, heading: str) -> None:
@@ -173,6 +174,15 @@ def test_evidence_bill_page_locators(evidence: HansardReport) -> None:
     assert [(l.kind, l.number) for l in shanmugam.locators] == [("page", 1127), ("page", 1128)]
     assert shanmugam.locators[0].paragraph == 0
     assert "Page: 1128" not in " ".join(shanmugam.paragraphs)
+
+
+def test_stage_direction_is_not_part_of_a_speech() -> None:
+    report = _report("old_debates/isa_bill_19890125.json", "006_19890125_S0002_T0003")
+    lee, direction, speaker = report.speeches[:3]
+    assert lee.speaker_name == "Dr Lee Siew-Choh"
+    assert "Mr Peter Sung stood up." not in lee.paragraphs
+    assert (direction.speaker_basis, direction.paragraphs) == (None, ["Mr Peter Sung stood up."])
+    assert speaker.speaker_basis == "stated"
 
 
 def test_digest_is_the_paragraph_join(independence: HansardReport) -> None:

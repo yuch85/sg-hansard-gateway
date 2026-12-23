@@ -63,6 +63,10 @@ _FURNITURE = re.compile(
     r"|\d{1,2}\s*(?:noon|midnight)$|\[.*in the Chair\]$|Sitting (?:suspended|resumed|accordingly)\b)",
     re.I,
 )
+_STAGE_DIRECTION = re.compile(
+    r"^[A-Z][\w.'’() -]{0,60} (?:resumed (?:his|her) seat|rose|stood up|sat down"
+    r"|went to the Chair and sat down)(?: ---?)?\.?$"
+)
 _SENTENCE_END = re.compile(r"[.?!:;\"”)\]]$")
 _DECISION_MAX_CHARS = 200
 _CLAUSE_DECISION_MAX_CHARS = 160
@@ -309,7 +313,7 @@ def parse_oldest(html: str) -> OldTranscript:
             decided = False
         else:
             furniture = (
-                bool(_FURNITURE.match(text))
+                bool(_FURNITURE.match(text)) or bool(_STAGE_DIRECTION.match(text))
                 or (event.centred and len(text) < _CENTRED_FURNITURE_MAX_CHARS)
             ) and not event.preformatted
             decision = not furniture and _is_decision(text) and not event.preformatted
@@ -409,6 +413,8 @@ def parse_classed(html: str) -> OldTranscript:
             )
             if not speaker_goes_on and current.basis is not None:
                 builder.start(None, None, None)
+        elif current.basis is not None and _STAGE_DIRECTION.match(text):
+            builder.start(None, None, None)
         elif current.basis is None and last_named is not None:
             builder.start(last_named.label, last_named.comment, "continued")
         builder.add(text, indented=False, joinable=builder.current.basis is not None)
