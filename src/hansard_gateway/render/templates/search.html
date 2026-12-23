@@ -1,4 +1,19 @@
 {% extends "base.html" %}
+{% macro pager(links) %}
+  {% if links %}
+  <nav class="pages">
+    <h2>Pages</h2>
+    <ul class="pager">
+      {% for link in links %}
+      <li>
+        <a href="{{ link.url }}">{{ link.label }}</a>
+        <span class="u">{{ link.url }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </nav>
+  {% endif %}
+{% endmacro %}
 {% block title %}Hansard search — {{ query }}{% endblock %}
 {% block content %}
   <h1>Hansard search results</h1>
@@ -43,21 +58,11 @@
     {% endif %}
   </article>
   {% endfor %}
+  {{ pager(refine.pagination) }}
   </div>
 
   {% if refine %}
   <aside class="refine">
-  {% if refine.limits %}
-  <h2>Page size</h2>
-  <ul>
-    {% for link in refine.limits %}
-    <li>
-      <a href="{{ link.url }}">{{ link.label }}</a>
-      <span class="u">{{ link.url }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
   {% if refine.refine_date %}
   <h2>Refine by date</h2>
   <ul>
@@ -91,17 +96,6 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if refine.pagination %}
-  <h2>Pages</h2>
-  <ul class="pager">
-    {% for link in refine.pagination %}
-    <li>
-      <a href="{{ link.url }}">{{ link.label }}</a>
-      <span class="u">{{ link.url }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
   </aside>
   {% endif %}
   </div>
@@ -112,17 +106,7 @@
   </footer>
   {% else %}
   <p>No results found for “{{ query }}”.</p>
-  {% if refine.limits %}
-  <h2>Page size</h2>
-  <ul>
-    {% for link in refine.limits %}
-    <li>
-      <a href="{{ link.url }}">{{ link.label }}</a>
-      <span class="u">{{ link.url }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
+  {{ pager(refine.pagination) }}
   {% if refine.did_you_mean %}
   <h2>Did you mean</h2>
   <ul>

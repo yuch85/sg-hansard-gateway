@@ -439,18 +439,14 @@ def test_81_target5_page3_of_100plus_search(rich_sim: StrictClient) -> None:
     )
     assert page3.status_code == 200
     # 27.1-search-hop-rectify: the COLD Budget sweep (120 probed > the 5-page
-    # budget of 100 rows) is TRUNCATED — it collects ~100 rows (rh000-rh099 +
-    # the 3 non-rh Budget rows) and stops. Page 3 is the tail of the
-    # COLLECTED rows: rh100-rh102 don't exist (only 100 rh rows collected),
-    # so page 3 = the pinned exact-term bud0 + the last collected rh rows
-    # (rh098-rh099) = 4 shown, of the ~120 upstream estimate. The F-4 honest
-    # header shows the rendered count, never the bare estimate; the truncated
-    # note appears on page 1 (the continuation pages are within the collected
-    # rows). Pagination stayed click-only (page 3 reached via a rendered link).
-    assert "Showing 4 of ~120 estimated results" in page3.text
-    assert f"Results: {RICH_HIT_COUNT}" not in page3.text
-    # Page 1 carries the honest truncated-sweep note.
-    assert "stopped after the first page budget" in search1.text
+    # budget of 100 rows) is TRUNCATED: it collects 103 rows and stops. The
+    # ranked list is those 103, so three pages exist and page 3 holds the last
+    # 3. The header counts the ranked list and says the upstream has more;
+    # every page carries the truncated note. Pagination stayed click-only
+    # (page 3 reached via a rendered link).
+    assert "Showing 3 of 103 results, about 120 match upstream" in page3.text
+    assert "(page 3 of 3)" in page3.text
+    assert "the upstream search stopped early" in search1.text
     assert sim.fetches <= _MAX_FETCHES, f"{sim.fetches} fetches > {_MAX_FETCHES}"
 
 

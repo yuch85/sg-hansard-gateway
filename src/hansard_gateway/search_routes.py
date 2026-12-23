@@ -25,22 +25,19 @@ from hansard_gateway.rate_limit import RateGate
 from hansard_gateway.render import links
 from hansard_gateway.render.recovery_links import corrected_form_for_422
 from hansard_gateway.render import parse_iso_date
+from hansard_gateway.models import SearchPage
 from hansard_gateway.search.providers import (
-    _PAIR_NOTE,
     _PROTECTED_HEADERS,
     admission_response,
     bad_request,
-    collected_end_note,
     format_response,
-    merge_pair,
+    page_note,
     run_search,
     search_refine,
-    select_page,
     sitting_toc,
-    truncated_note,
     upstream_failed,
 )
-from hansard_gateway.search.boost import apply_exact_term_boost
+from hansard_gateway.search.rank import Filters, page_count, page_slice, rank
 from hansard_gateway.sprs.cache import ReportCache
 
 #: Allowed ``format`` query values (spec §12); HTML is the default.
@@ -68,6 +65,7 @@ def register_search_routes(
         """Search Hansard for ``q``; filters ``from_``/``to``/``speaker``/
         ``page``/``limit``. Every result link is token-preserving."""
         limit = max(cfg.search_min_page, min(limit, cfg.search_max_limit))
+        from_ = from_ or request.query_params.get("from")
         date_from, date_to = parse_iso_date(from_), parse_iso_date(to)
         if len(q) > cfg.search_max_query_len:
             return bad_request(fmt=format, token=ctx.token)
@@ -104,114 +102,52 @@ def register_search_routes(
         if not admission.admitted:
             return admission_response(admission, fmt=format, token=ctx.token)
 
-        # The cache key addresses the SWEEP, not the page (27.1-search-hop-
-        # rectify): page selection is a render-time slice of the cached rows,
-        # so a truncated cold sweep cached once answers every page of the
-        # collected rows — a clicked ?page=N is a fast cache hit that never
-        # re-sweeps (the click-only pagination invariant). A per-page memo
-        # (search_page_key) skips the re-slice + re-render for repeats.
+        # The cache key addresses the SWEEP, not the page: ranking and paging
+        # are render-time work over the cached sweep, so a clicked ?page=N
+        # never re-sweeps (the click-only pagination invariant).
         key = cache.search_key(
             keyword=q,
             date_from=date_from.isoformat() if date_from else "",
             date_to=date_to.isoformat() if date_to else "",
-            speaker=speaker or "",
-            limit=limit)
-        page_key = cache.search_page_key(sweep_key=key, page=page)
-        cached_page = cache.get(key=page_key)
-        rows_total = None
-        if cached_page is not None:
-            # Per-page memo hit: the (boosted, merged) page + its note are
-            # pre-rendered — re-serve byte-identically (no boost recompute,
-            # no upstream POSTs).
-            sprs_page, _pair_page, page_note = cached_page
-            request.scope["state"]["cache_hit"] = True
-            if format in ("json", "text"):
-                return format_response(
-                    render.render_search_format(page=sprs_page, fmt=format,
-                                                token=ctx.token), fmt=format)
-            refine = search_refine(
-                index=index, token=ctx.token, page=sprs_page,
-                date_from=from_ or "", date_to=to or "", speaker=speaker or "")
-            return HTMLResponse(
-                render.render_search(page=sprs_page, token=ctx.token,
-                                     page_note=page_note, refine=refine),
-                headers=_PROTECTED_HEADERS)
-        rows_total = cache.get(key=key)
-        if rows_total is not None:
-            rows, total, trunc = rows_total
-            # WARM sweep: slice the cached rows for this page (no upstream
-            # POSTs) and fall through to boost/merge/note + memo refresh.
-            sprs_page = select_page(
-                query=q, total=total, page=page, limit=limit, rows=rows,
-                budget_truncated=trunc)
-            pair_page = None
-            request.scope["state"]["cache_hit"] = True
-        else:
-            # COLD path: the sweep is bounded to cfg.search_cold_page_budget
-            # pages when the probed result set is large, so page 1 lands
-            # inside the ~5s fetch budget of click-only LLM web tools (the
-            # live HIB query cost 51-126 POSTs / 16-34s on a full sweep).
-            # Small queries (probed total within the budget) sweep to
-            # completion; the /date TOC sweep is unaffected (it does not use
-            # run_search).
-            sprs_page, pair_page, rows_total = await run_search(
+            speaker=speaker or "")
+        sweep = cache.get(key=key)
+        request.scope["state"]["cache_hit"] = sweep is not None
+        if sweep is None:
+            # The cold sweep is bounded to cfg.search_cold_page_budget pages
+            # when the probed result set is large, so page 1 lands inside the
+            # ~5s fetch budget of click-only LLM web tools.
+            sweep = await run_search(
                 gate=gate, ctx=ctx, query=q, date_from=date_from,
-                date_to=date_to, speaker=speaker, page=page, limit=limit,
+                date_to=date_to, speaker=speaker,
                 cold_page_budget=cfg.search_cold_page_budget)
-            if sprs_page is None:
+            if sweep is None:
                 return upstream_failed(format, ctx.token,
                                        "search upstream failed")
-            cache.set(key=key, value=rows_total)
-            request.scope["state"]["cache_hit"] = False
+            cache.set(key=key, value=sweep)
 
-        # The raw (pre-boost, pre-pair) slice — the boost prepends index rows
-        # and pair merges discovery hits, so the rendered page can be
-        # non-empty even when the sweep collected nothing for this page.
-        raw_page = sprs_page
-        page_note = None
-        if pair_page and pair_page.hits:
-            sprs_page = merge_pair(sprs_page, pair_page)
-            page_note = _PAIR_NOTE
-        # F-4: pin the reports of an exact indexed term (e.g. "Health
-        # Information Bill") to the top of the rendered page — the index is
-        # metadata-only, so no transcript fetch is added.
-        sprs_page, boost_note = apply_exact_term_boost(
-            page=sprs_page, index=index, query=q)
-        if boost_note:
-            page_note = (
-                f"{page_note} {boost_note}".strip() if page_note else boost_note)
-        # Cold budget (27.1-search-hop-rectify): the honest note for the two
-        # truncated-sweep shapes — page 1 built from a bounded sweep, or a
-        # continuation page past the collected rows (empty raw slice).
-        # `collected` = rows the sweep actually swept (the cached sweep is
-        # (rows, probed_maxResult)).
-        collected = len(rows_total[0]) if rows_total is not None else 0
-        if raw_page.truncated and collected:
-            if page == 1:
-                note = truncated_note(collected=collected, total=sprs_page.total)
-            elif not raw_page.hits:
-                note = collected_end_note()
-            else:
-                note = None
-            if note:
-                page_note = (
-                    f"{page_note} {note}".strip() if page_note else note)
-        # Refresh the per-page memo AFTER boost/merge/note so a repeat of the
-        # same page re-renders byte-identically from cache (the note is NOT
-        # recomputed on the warm path — boost is a no-op on an already-boosted
-        # page and the pair page is not re-fetched).
-        cache.set(key=page_key, value=(sprs_page, pair_page, page_note))
-
+        ranked = rank(
+            query=q, filters=Filters(date_from, date_to, speaker or None),
+            sweep=sweep, catalogue=index.catalogue, limit=limit)
+        pages = page_count(ranked, limit=limit)
+        result = SearchPage(
+            query=q, total=sweep.total, page=page, limit=limit,
+            hits=list(page_slice(ranked, page=page, limit=limit)),
+            provider="sprs", rendered_total=len(ranked.hits),
+            truncated=sweep.truncated, page_count=pages,
+            filters={"from": date_from.isoformat() if date_from else None,
+                     "to": date_to.isoformat() if date_to else None,
+                     "speaker": speaker or None})
         if format in ("json", "text"):
             return format_response(
-                render.render_search_format(page=sprs_page, fmt=format,
+                render.render_search_format(page=result, fmt=format,
                                             token=ctx.token), fmt=format)
-        refine = search_refine(
-            index=index, token=ctx.token, page=sprs_page,
-            date_from=from_ or "", date_to=to or "", speaker=speaker or "")
         return HTMLResponse(
-            render.render_search(page=sprs_page, token=ctx.token,
-                                 page_note=page_note, refine=refine),
+            render.render_search(
+                page=result, token=ctx.token,
+                page_note=page_note(sweep=sweep, ranked=ranked, page=page,
+                                    page_count=pages),
+                refine=search_refine(index=index, token=ctx.token,
+                                     page=result, ranked=ranked)),
             headers=_PROTECTED_HEADERS)
 
     @protected.get("/date/{day}", responses=date_responses())
@@ -239,9 +175,7 @@ def register_search_routes(
         if not admission.admitted:
             return admission_response(admission, fmt=format, token=ctx.token)
         day_iso = parsed.isoformat()
-        key = cache.search_key(
-            keyword="", date_from=day_iso, date_to=day_iso, speaker="",
-            limit=settings.cache_maxsize)
+        key = f"date:{day_iso}"
         hits = cache.get(key=key)
         request.scope["state"]["cache_hit"] = hits is not None
         if hits is None:

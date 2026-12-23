@@ -8,12 +8,13 @@ I/O: the caller passes index data (already fetched) and hit lists, so no new
 upstream calls are introduced (T-27.1-13).
 
 Bounded by design (T-27.1-14): related <= 20, refine speakers <= 20,
-recent years <= 10, decades <= 4, pagination window <= 7 numbers — the
-wave-3 conformance linter re-checks the page budgets per page.
+pagination window <= 7 numbers — the wave-3 conformance linter re-checks the
+page budgets per page.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
 from hansard_gateway.index.extract import STOPWORDS, norm
@@ -24,7 +25,7 @@ from hansard_gateway.render.urls import (
     abs_year_url,
 )
 
-#: Refine-by-date: how many recent years (with hits) to offer (spec §4.4).
+#: Refine-by-date: how many latest years to offer on a shortened search.
 _RECENT_YEARS_N = 10
 
 #: Refine-by-speaker: the top-N speakers among the current hits (spec §4.4).
@@ -32,6 +33,9 @@ _TOP_SPEAKERS_N = 20
 
 #: Related topics: the maximum number of shared-word terms to offer.
 _RELATED_TERMS_N = 20
+
+#: Words too common in titles to relate two topics.
+_GENERIC_WORDS = frozenset({"bill", "amendment", "amendments", "act", "no", "miscellaneous"})
 
 #: Report title terms: the maximum number of finished search links (spec §4.4).
 _TITLE_TERMS_N = 5
@@ -80,43 +84,45 @@ def _abs_search_paged(
     return url + sep + "&".join(f"{k}={v}" for k, v in params)
 
 
+def _decade_start(date_from: str, date_to: str) -> Optional[int]:
+    """The decade a filter spans exactly (1990 for 1990-01-01..1999-12-31)."""
+    if re.fullmatch(r"\d{3}0-01-01", date_from) and date_to == f"{date_from[:3]}9-12-31":
+        return int(date_from[:4])
+    return None
+
+
 def build_refine_by_date(
     *, token: str, query: str, date_from: str = "", date_to: str = "",
-    speaker: str = "", years_with_hits: list[str],
-    today_year: int,
+    speaker: str = "", hit_years: list[str], recent_years: list[str],
+    complete: bool,
 ) -> list[dict[str, str]]:
-    """Refine by date (spec §4.4): the SAME q re-run per decade present in
-    the index and per year that has hits (bounded to the most recent
-    ``_RECENT_YEARS_N``), most useful first (R7: recent years before
-    decades). ``years_with_hits`` are 4-digit year strings, most recent
-    first."""
-    years = [y for y in years_with_hits if len(y) == 4 and y.isdigit()]
-    links: list[dict[str, str]] = []
-    recent = [
-        y for y in years
-        if today_year - _RECENT_YEARS_N < int(y) <= today_year
-    ][:_RECENT_YEARS_N]
-    older = [y for y in years if y not in recent]
-    for year in recent + older:
+    """Refine by date (spec §4.4): the SAME q re-run per year and decade.
+
+    A complete sweep offers only years that have hits. A shortened one also
+    offers the ten latest years, as its hits are only the first of many. On
+    a decade page the years offered are that decade's ten. ``hit_years`` and
+    ``recent_years`` are 4-digit year strings, most recent first."""
+    decade = _decade_start(date_from, date_to)
+    if decade is not None:
+        years = [str(decade + i) for i in range(9, -1, -1)]
+        if complete:
+            years = [y for y in years if y in hit_years]
+    else:
+        recent = [] if complete else recent_years[:_RECENT_YEARS_N]
+        years = sorted({*hit_years, *recent}, reverse=True)
+    spans = [(f"{y}-01-01", f"{y}-12-31", y) for y in years]
+    decades = sorted({int(y) // 10 * 10 for y in hit_years} - {decade}, reverse=True)
+    spans += [(f"{d}-01-01", f"{d + 9}-12-31", _DECADAL_LABEL.format(year=d))
+              for d in decades]
+    links = [
+        _link(_abs_search_paged(token=token, query=query, date_from=lo,
+                                date_to=hi, speaker=speaker), label=label)
+        for lo, hi, label in spans if (lo, hi) != (date_from, date_to)
+    ]
+    if date_from or date_to:
         links.append(_link(
-            _abs_search_paged(
-                token=token, query=query, date_from=f"{year}-01-01",
-                date_to=f"{year}-12-31", speaker=speaker,
-            ),
-            label=year,
-        ))
-    decades = sorted(
-        {int(y) // 10 * 10 for y in years}, reverse=True,
-    )
-    for decade in decades:
-        links.append(_link(
-            _abs_search_paged(
-                token=token, query=query,
-                date_from=f"{decade}-01-01", date_to=f"{decade + 9}-12-31",
-                speaker=speaker,
-            ),
-            label=_DECADAL_LABEL.format(year=decade),
-        ))
+            _abs_search_paged(token=token, query=query, speaker=speaker),
+            label="Any date"))
     return links
 
 
@@ -151,13 +157,14 @@ def build_related_terms(
     tier is what stops a single high-volume word like 'bill' (25k docs)
     from flooding the section and burying the 4-doc bill surface (F-4).
     """
-    query_words = {w for w in norm(query).split(" ") if w and w not in STOPWORDS}
+    ignored = STOPWORDS | _GENERIC_WORDS
+    query_words = {w for w in norm(query).split(" ") if w and w not in ignored}
     if not query_words:
         return []
     full: list[dict[str, str]] = []
     partial: list[dict[str, str]] = []
     for surface, tnorm, _doc_count in terms:
-        words = set(tnorm.split(" "))
+        words = set(tnorm.split(" ")) - _GENERIC_WORDS
         if words & query_words:
             link = _link(abs_search_url(token=token, query=surface), label=surface)
             if query_words <= words:
@@ -169,14 +176,11 @@ def build_related_terms(
 
 def build_pagination(
     *, token: str, query: str, date_from: str = "", date_to: str = "",
-    speaker: str = "", page: int, limit: int, total: int,
+    speaker: str = "", page: int, limit: int, page_count: int,
 ) -> list[dict[str, str]]:
     """Pagination (spec §4.4 / §6.5): Previous / numbered / Next as finished
-    URLs over a bounded window (the client never bumps page itself)."""
-    if limit <= 0:
-        limit = 1
-    pages = max(1, -(-total // limit))
-    if pages <= 1:
+    URLs over a bounded window, only to pages that exist."""
+    if page_count <= 1:
         return []
     links: list[dict[str, str]] = []
 
@@ -190,13 +194,13 @@ def build_pagination(
         ))
 
     if page > 1:
-        _page_link(page - 1, "Previous")
+        _page_link(min(page, page_count + 1) - 1, "Previous")
     start = max(1, page - _PAGE_WINDOW // 2)
-    end = min(pages, start + _PAGE_WINDOW - 1)
+    end = min(page_count, start + _PAGE_WINDOW - 1)
     start = max(1, end - _PAGE_WINDOW + 1)
     for n in range(start, end + 1):
         _page_link(n, str(n))
-    if page < pages:
+    if page < page_count:
         _page_link(page + 1, "Next")
     return links
 

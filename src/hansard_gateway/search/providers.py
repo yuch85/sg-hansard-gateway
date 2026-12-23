@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime, timezone
-from typing import Any, Optional
+from datetime import date
+from typing import Optional
 
 import httpx
 from fastapi import Response
@@ -25,11 +25,9 @@ from hansard_gateway.config import settings
 from hansard_gateway.models import SearchHit, SearchPage
 from hansard_gateway.rate_limit import AdmissionResult, RateGate
 from hansard_gateway.render import links
-from hansard_gateway.render.recovery_links import (
-    build_limit_links,
-    build_zero_result_recovery,
-)
+from hansard_gateway.render.recovery_links import build_zero_result_recovery
 from hansard_gateway.search.pair import PairSearchProvider
+from hansard_gateway.search.rank import Ranked, Sweep
 from hansard_gateway.search.sprs import SprsSearchProvider, normalize_row
 from hansard_gateway.sprs.client import SprsClient, UpstreamError
 from hansard_gateway.sprs.payload import SPRS3_BOUNDARY_ISO
@@ -44,26 +42,18 @@ _PROTECTED_HEADERS: dict[str, str] = {
     "X-Robots-Tag": "noindex, nofollow, noarchive",
 }
 
-#: Note shown when Pair discovery hits are merged into the SPRS page.
-_PAIR_NOTE = "Pair discovery results included where available."
-
-#: Honest note when the sweep stopped at the cold page budget (27.1-search-
-#: hop-rectify): the result set is incomplete, and the rendered continuation
-#: link paginates ONLY the rows collected — never a re-sweep.
+#: Note for a sweep that stopped before the end of the result set.
 _TRUNCATED_NOTE = (
-    "Showing the first {n:,} of ~{total:,} estimated results — this result "
-    "set is large, so the sweep stopped after the first page budget. "
-    "Use the page links below to browse the rest of what was collected; "
-    "refine the query to narrow it."
+    "Showing the first {n:,} of about {total:,} results: the upstream search "
+    "stopped early. Narrow the query with a year or a speaker."
 )
 
-#: Honest note when a continuation page runs past the collected rows (the
-#: partial sweep is cached under the same search key — see run_search).
-_COLLECTED_END_NOTE = (
-    "End of the collected results for this query — the upstream sweep was "
-    "bounded to keep the first page fast. Return to the first page and "
-    "refine the query to narrow the result set."
-)
+#: Note for page one when reports carry the title that was searched for.
+_PINNED_NOTE = "The first {n} results carry the title you searched for."
+
+#: Note for a page past the last one.
+_PAST_END_NOTE = "This page is past the last page of results."
+
 
 def format_response(body: str, *, fmt: str) -> Response:
     """Wrap a serialized body with the correct media type (spec §12)."""
@@ -73,63 +63,16 @@ def format_response(body: str, *, fmt: str) -> Response:
     return PlainTextResponse(body, headers=_PROTECTED_HEADERS)
 
 
-def merge_pair(sprs_page: SearchPage, pair_page: SearchPage) -> SearchPage:
-    """Append Pair discovery hits to the authoritative SPRS page (deduped)."""
-    merged = list(sprs_page.hits)
-    seen = {h.link_id for h in merged}
-    for hit in pair_page.hits:
-        if hit.link_id not in seen:
-            merged.append(hit)
-            seen.add(hit.link_id)
-    return SearchPage(
-        query=sprs_page.query,
-        total=sprs_page.total + len(merged) - len(sprs_page.hits),
-        page=sprs_page.page,
-        limit=sprs_page.limit,
-        hits=merged,
-        provider=sprs_page.provider,
-        rendered_total=sprs_page.rendered_total,
-    )
-
-
-def select_page(
-    *,
-    query: str,
-    total: int,
-    page: int,
-    limit: int,
-    rows: list[dict[str, Any]],
-    budget_truncated: bool = False,
-) -> SearchPage:
-    """Slice a cached sweep's rows into one SearchPage (render-time).
-
-    The cache key is page-agnostic (27.1-search-hop-rectify): ``rendered_
-    total`` = rows the sweep collected (F-4 honest count), ``total`` stays
-    the probed estimate. A page past the collected rows yields empty hits
-    (the route renders the "end of collected results" note). ``budget_
-    truncated`` is only True when the cold page budget stopped the sweep
-    early (a no-gain short-sweep keeps the legacy pagination)."""
-    start = (page - 1) * limit
-    hits = [normalize_row(row) for row in rows[start : start + limit]]
-    return SearchPage(
-        query=query, total=total, page=page, limit=limit, hits=hits,
-        provider="sprs", rendered_total=len(rows),
-        truncated=budget_truncated,
-    )
-
-
-def truncated_note(*, collected: int, total: int) -> str:
-    """The F-4 honest note for a cold page built from a BOUNDED sweep.
-
-    ``collected`` = rows actually swept (the honest N); ``total`` = the
-    probed maxResult estimate (the honest ~T). Mirrors the
-    "Showing N of ~T estimated" header semantics."""
-    return _TRUNCATED_NOTE.format(n=collected, total=total)
-
-
-def collected_end_note() -> str:
-    """The note for a continuation page past the collected rows (no re-sweep)."""
-    return _COLLECTED_END_NOTE
+def page_note(*, sweep: Sweep, ranked: Ranked, page: int, page_count: int) -> Optional[str]:
+    """The notes that explain this page (None when there is nothing to say)."""
+    notes = []
+    if page == 1 and ranked.pinned:
+        notes.append(_PINNED_NOTE.format(n=ranked.pinned))
+    if sweep.truncated:
+        notes.append(_TRUNCATED_NOTE.format(n=len(sweep.rows), total=sweep.total))
+    if page_count and page > page_count:
+        notes.append(_PAST_END_NOTE)
+    return " ".join(notes) or None
 
 
 def pair_client() -> httpx.AsyncClient:
@@ -149,46 +92,43 @@ def pair_client() -> httpx.AsyncClient:
 
 async def run_search(
     *, gate: RateGate, ctx: AuthContext, query: str, date_from: Optional[date],
-    date_to: Optional[date], speaker: Optional[str], page: int, limit: int,
+    date_to: Optional[date], speaker: Optional[str],
     cold_page_budget: Optional[int] = None,
-) -> tuple[Optional[SearchPage], Optional[SearchPage],
-           Optional[tuple[list[dict[str, Any]], int, bool]]]:
-    """Run SPRS (authoritative) + Pair (discovery) at the same time; returns
-    (sprs_page, pair_page, sweep) where sweep = (deduped rows, probed maxResult,
-    budget_truncated).
+) -> Optional[Sweep]:
+    """Run SPRS (authoritative) and Pair (discovery, never with a speaker
+    filter, which Pair cannot apply) at the same time.
 
-    The route caches the sweep under the page-agnostic search key so a
-    clicked ?page=N is a fast cache hit that never re-sweeps (27.1-search-
-    hop-rectify click-only pagination invariant). sprs_page is None on
-    upstream failure (then sweep is None too); Pair never aborts the route
-    (T-27-19); both clients close in ``finally``. ``cold_page_budget``:
-    when set, a large result set (probed max > budget*page_size) stops
-    after the budget pages; small queries sweep to completion; ``None`` =
-    sweep to completion unconditionally (the /date TOC path).
+    The route caches the sweep under the page-agnostic search key, so a
+    clicked ?page=N never re-sweeps. None on an SPRS failure; Pair never
+    aborts the route (T-27-19). ``cold_page_budget`` stops a large sweep
+    after that many pages.
     """
     sprs_client = SprsClient(settings=settings, gate=gate, token_label=ctx.token_label)
-    pair_http = pair_client()
-    pair_task = asyncio.create_task(
+    pair_http = None if speaker else pair_client()
+    pair_task = None if pair_http is None else asyncio.create_task(
         PairSearchProvider(settings=settings, client=pair_http).search(
             query=query, date_from=date_from, date_to=date_to,
-            speaker=None, page=page, limit=limit))
+            speaker=None, page=1, limit=settings.pair_max_hits))
     try:
         sprs = SprsSearchProvider(settings=settings, client=sprs_client)
-        sprs_rows, sprs_total, sprs_trunc = await sprs.sweep_for(
+        rows, total, budget_truncated = await sprs.sweep_for(
             query=query, date_from=date_from, date_to=date_to,
             speaker=speaker, cold_budget=cold_page_budget)
-        sprs_page = select_page(
-            query=query, total=sprs_total, page=page, limit=limit,
-            rows=sprs_rows, budget_truncated=sprs_trunc)
-        return sprs_page, await pair_task, (sprs_rows, sprs_total, sprs_trunc)
+        pair = await pair_task if pair_task else None
+        return Sweep(
+            rows=tuple(normalize_row(row) for row in rows), total=total,
+            truncated=budget_truncated or len(rows) < total,
+            pair=tuple(pair.hits) if pair else ())
     except UpstreamError as exc:
         _LOG.warning("search upstream failure", extra={"err": exc.detail})
-        return None, None, None
+        return None
     finally:
-        pair_task.cancel()
-        await asyncio.wait([pair_task])
+        if pair_task:
+            pair_task.cancel()
+            await asyncio.wait([pair_task])
         await sprs_client.aclose()
-        await pair_http.aclose()
+        if pair_http:
+            await pair_http.aclose()
 
 
 def _settled_sitting(*, index, sitting: date) -> list[SearchHit]:
@@ -239,59 +179,42 @@ async def sweep_sitting(
         await sprs_client.aclose()
 
 
-def _speaker_counts(hits: list[SearchHit]) -> list[str]:
-    """Distinct speakers among the hits, frequency-sorted (spec §4.4)."""
+def _speaker_counts(hits: tuple[SearchHit, ...]) -> list[str]:
+    """Distinct people among the hits, most frequent first (spec §4.4)."""
     counts: dict[str, int] = {}
     for hit in hits:
-        if hit.speaker:
-            counts[hit.speaker] = counts.get(hit.speaker, 0) + 1
+        for name in (hit.speaker or "").split(";"):
+            if name.strip():
+                counts[name.strip()] = counts.get(name.strip(), 0) + 1
     return [n for n, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
 def search_refine(
-    *, index, token: str, page: SearchPage,
-    date_from: str, date_to: str, speaker: str,
+    *, index, token: str, page: SearchPage, ranked: Ranked,
 ) -> dict[str, list[dict[str, str]]]:
     """The spec §4.4 link groups for /search (all from already-fetched data).
 
-    Zero hits swap the refine groups for the spec §6.1 recovery sections
-    (did-you-mean / broader / ladder entry) — never a bare 'no results'."""
-    kw = dict(token=token, query=page.query, date_from=date_from,
-              date_to=date_to, speaker=speaker)
-    if not page.hits:
-        recovery = build_zero_result_recovery(index=index, **kw)
-        return {
-            "did_you_mean": recovery["did_you_mean"],
-            "broader": recovery["broader"],
-            "ladder": recovery["ladder"],
-            "limits": build_limit_links(
-                page=1, current_limit=page.limit, **kw),
-        }
-    years = {h.date.isoformat()[:4] for h in page.hits if h.date}
-    years |= {y for y, _n in index.years()}
-    # Cold budget (27.1-search-hop-rectify): a TRUNCATED page's continuation
-    # links must span only the rows actually collected (the partial sweep is
-    # cached under the same key, so page N > collected/limit hits the honest
-    # "end of collected results" note). A complete sweep (truncated=False)
-    # paginates over the probed estimate as before — small queries and warm
-    # rebuilds are unchanged.
-    pagination_total = (
-        page.rendered_total
-        if page.truncated and page.rendered_total
-        else page.total
-    )
+    No results at all swap the refine groups for the spec §6.1 recovery
+    sections (did-you-mean / broader / ladder entry), never a bare 'no
+    results'. Every link repeats the active filters."""
+    kw = dict(token=token, query=page.query,
+              date_from=page.filters["from"] or "",
+              date_to=page.filters["to"] or "",
+              speaker=page.filters["speaker"] or "")
+    if not page.page_count:
+        return build_zero_result_recovery(index=index, **kw)
     return {
         "refine_date": links.build_refine_by_date(
-            years_with_hits=sorted(years, reverse=True),
-            today_year=datetime.now(timezone.utc).year, **kw),
+            hit_years=sorted({h.date.isoformat()[:4] for h in ranked.hits if h.date},
+                             reverse=True),
+            recent_years=[y for y, _n in index.years()],
+            complete=not page.truncated, **kw),
         "refine_speaker": links.build_refine_by_speaker(
-            speakers=_speaker_counts(page.hits), **kw),
+            speakers=_speaker_counts(ranked.hits), **kw),
         "related": links.build_related_terms(
             terms=index.terms_by_norm(), token=token, query=page.query),
         "pagination": links.build_pagination(
-            page=page.page, limit=page.limit, total=pagination_total, **kw),
-        "limits": build_limit_links(
-            page=page.page, current_limit=page.limit, **kw),
+            page=page.page, limit=page.limit, page_count=page.page_count, **kw),
     }
 
 

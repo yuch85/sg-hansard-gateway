@@ -128,6 +128,8 @@ def _search_hit_schema() -> dict[str, Any]:
             "report_type": _optional_str("Section/topic type, e.g. 'Bill' or null."),
             "speaker": _optional_str("Primary speaker (member name) or null."),
             "excerpt": _optional_str("Result excerpt snippet or null."),
+            "stage": _optional_str("Reading stage: 'introduction', 'second_reading', "
+                                   "'third_reading', 'other', or null when not recorded."),
             "url": {"type": "string",
                     "description": ("Absolute, token-bearing URL for this hit's full report — "
                                     "GET it directly to read the transcript (no need to construct "
@@ -166,6 +168,17 @@ def _search_page_schema() -> dict[str, Any]:
                                "description": "Exact number of hits the provider "
                                               "retrieved for this query (F-4); "
                                               "'total' is an upstream estimate."},
+            "truncated": {"type": "boolean",
+                          "description": "True when the sweep stopped before the end of "
+                                         "the result set, so 'rendered_total' is below "
+                                         "the upstream estimate."},
+            "page_count": {"type": "integer",
+                           "description": "Number of pages that hold hits (0 for none)."},
+            "filters": {"type": "object",
+                        "description": "The filters applied, null where absent.",
+                        "properties": {"from": _optional_str("Start date (yyyy-mm-dd)."),
+                                       "to": _optional_str("End date (yyyy-mm-dd)."),
+                                       "speaker": _optional_str("Speaker filter.")}},
         },
     }
 

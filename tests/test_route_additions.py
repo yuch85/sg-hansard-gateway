@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import respx
 from fastapi.testclient import TestClient
 
@@ -63,17 +64,37 @@ def _search(client: TestClient, path: str = "q=Pension%20Fund") -> Any:
 
 
 def test_search_refine_by_date(client_with_index: TestClient) -> None:
-    """Refine-by-date: decade + year links re-run the SAME q (percent-encoded)."""
-    r = _search(client_with_index)
+    """A complete sweep offers only the years and decades that have hits, each
+    re-running the SAME q (percent-encoded), and no link to an empty year."""
+    r = _search_numbered(client_with_index, 20, "")
     assert r.status_code == 200
     assert "Refine by date" in r.text
-    # The fixture index's years (1988..2025) must appear as finished links
-    # carrying the same q (Pension Fund), percent-encoded.
-    for year in ("2025", "2024", "2023", "2020", "2001", "1988"):
+    assert "from_=2004-01-01" in r.text and "2000s" in r.text
+    assert "q=Fund" in r.text
+    for empty_year in ("2025", "2001", "1988"):
+        assert f"from_={empty_year}-01-01" not in r.text
+    assert "Any date" not in r.text  # no date filter is active
+
+
+def test_search_refine_by_date_shortened_sweep_offers_latest_years(
+    client_with_index: TestClient
+) -> None:
+    """A sweep that stopped early cannot say which years have hits, so it also
+    offers the ten latest years of the index."""
+    rows = _rows()
+    for row in rows:
+        row["maxResult"] = "500"
+    with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
+        mock.post("/searchResult").respond(json=rows)
+        pair = respx.mock(base_url=PAIR_BASE, assert_all_called=False,
+                          assert_all_mocked=False)
+        pair.start()
+        try:
+            r = client_with_index.get(f"/a/{TEST_TOKEN}/search?q=Pension%20Fund")
+        finally:
+            pair.stop()
+    for year in ("2025", "2024", "2023", "2020", "2004", "2001", "1988"):
         assert f"from_={year}-01-01" in r.text, f"year link {year} missing"
-    assert "q=Pension%20Fund" in r.text
-    # Decade links (1980s, 2000s, 2020s from the fixture index).
-    assert "1980s" in r.text and "2000s" in r.text and "2020s" in r.text
 
 
 def test_search_refine_by_speaker_absent_for_speakerless_hits(
@@ -124,51 +145,72 @@ def test_search_related_topics(client_with_index: TestClient) -> None:
     assert f"{BASE}/a/{TEST_TOKEN}/search?q=Health%20Information%20Bill" in r.text
 
 
-def test_search_pagination(client_with_index: TestClient) -> None:
-    """A multi-page result set offers Previous/Next/numbered finished URLs."""
-    rows = _rows()
-    # Force a large total so pagination renders (the fixture's maxResult).
-    # 20 rows * 7 = 140 > 20 unique, so the dedupe sweep keeps all 20 and
-    # reports total=140 (3 pages at limit=50).
-    for row in rows:
-        row["maxResult"] = str(len(rows) * 7)
+def _numbered_rows(n: int) -> list[dict[str, Any]]:
+    return [dict(_rows()[0], reportId=f"r{i:03d}", htmlFileName=f"r{i:03d}",
+                 title=f"Matter {i}", maxResult=str(n)) for i in range(n)]
+
+
+def _serve(rows: list[dict[str, Any]]):
+    def answer(request: Any) -> Any:
+        body = json.loads(request.content)
+        return httpx.Response(
+            200, json=rows[int(body["startIndex"]):int(body["endIndex"]) + 1])
+    return answer
+
+
+def _search_numbered(client: TestClient, n: int, path: str) -> Any:
+    rows = _numbered_rows(n)
     with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
-        mock.post("/searchResult").respond(json=rows)
+        mock.post("/searchResult").mock(side_effect=_serve(rows))
         pair = respx.mock(base_url=PAIR_BASE, assert_all_called=False,
                           assert_all_mocked=False)
         pair.start()
         try:
-            r = client_with_index.get(f"/a/{TEST_TOKEN}/search?q=Fund&page=1")
+            return client.get(f"/a/{TEST_TOKEN}/search?q=Fund&{path}")
         finally:
             pair.stop()
+
+
+def test_search_pagination(client_with_index: TestClient) -> None:
+    """100 hits at 20 a page make five pages, linked by finished URLs, and no
+    sixth."""
+    r = _search_numbered(client_with_index, 100, "limit=20&page=1")
     assert r.status_code == 200
     assert "Pages" in r.text
-    # Next exists on page 1; it is a finished absolute URL with page=2.
     assert f"{BASE}/a/{TEST_TOKEN}/search?" in r.text
-    assert "page=2" in r.text
+    assert "page=2" in r.text and "page=5" in r.text
+    assert "page=6" not in r.text
     assert "Next" in r.text
     assert "Previous" not in r.text  # page 1 has no Previous
 
 
-def test_search_pagination_last_page_no_next(client_with_index: TestClient) -> None:
-    """On the last page the Next link is absent (spec §4.4).
+def test_search_pages_do_not_overlap_and_join_to_the_whole(
+    client_with_index: TestClient
+) -> None:
+    pages = [
+        _search_numbered(
+            client_with_index, 100, f"format=json&limit=20&page={n}").json()
+        for n in (1, 2, 3, 4, 5)
+    ]
+    ids = [[h["link_id"] for h in p["hits"]] for p in pages]
+    assert [len(i) for i in ids] == [20] * 5
+    assert len({i for page in ids for i in page}) == 100
+    assert {p["page_count"] for p in pages} == {5}
 
-    The SPRS provider slices the deduped rows by (page-1)*limit, so with
-    20 unique rows and limit=10, page=2, total=49 → 5 pages; page 2 is
-    NOT the last. To test the LAST page, use page=5: rows[40:50] is empty
-    → hits=[] → no pagination rendered. Instead, verify the builder
-    directly: build_pagination with page==pages yields no Next link.
-    """
+
+def test_search_pagination_last_page_no_next(client_with_index: TestClient) -> None:
+    """On the last page the Next link is absent, and only existing pages are
+    offered (spec §4.4)."""
     from hansard_gateway.render.links import build_pagination
     links = build_pagination(
-        token=TEST_TOKEN, query="test", page=5, limit=10, total=49,
+        token=TEST_TOKEN, query="test", page=5, limit=10, page_count=5,
     )
     labels = [l["label"] for l in links]
     assert "Previous" in labels
     assert "Next" not in labels, f"Next present on last page: {labels}"
-    # And page 1 has no Previous.
+    assert labels[-1] == "5" and "6" not in labels
     links1 = build_pagination(
-        token=TEST_TOKEN, query="test", page=1, limit=10, total=49,
+        token=TEST_TOKEN, query="test", page=1, limit=10, page_count=5,
     )
     labels1 = [l["label"] for l in links1]
     assert "Previous" not in labels1

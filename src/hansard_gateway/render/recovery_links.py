@@ -26,9 +26,6 @@ from hansard_gateway.render.urls import (
 #: Zero-result ladder entry: the /nav/{prefix} depth (spec §6.1).
 _LADDER_ENTRY_PREFIX_LEN = 3
 
-#: The finished limit= links offered on every paginated /search (spec §6.5).
-_LIMIT_OFFERS: tuple[int, ...] = (50, 100, 200)
-
 #: The 36-way facet alphabet (a-z, 0-9) — a letter outside it is a 422.
 _FACET_ALPHABET: frozenset[str] = frozenset(
     "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -102,34 +99,6 @@ def build_zero_result_recovery(
         "broader": broader,
         "ladder": ladder,
     }
-
-
-def build_limit_links(
-    *,
-    token: str,
-    query: str,
-    date_from: str = "",
-    date_to: str = "",
-    speaker: str = "",
-    page: int = 1,
-    current_limit: int = 0,
-) -> list[dict[str, str]]:
-    """The finished limit=50/100/200 links (spec §6.5) — the client never
-    types a limit. The current limit is labelled (it still links, so a
-    link-only client can re-confirm it)."""
-    out: list[dict[str, str]] = []
-    for n in _LIMIT_OFFERS:
-        url = _abs_search_paged(
-            token=token, query=query, date_from=date_from, date_to=date_to,
-            speaker=speaker, page=1 if n == current_limit else page,
-            limit=n,
-        )
-        label = (
-            f"Limit {n} per page (current)" if n == current_limit
-            else f"Limit {n} per page"
-        )
-        out.append(_link(url, label=label))
-    return out
 
 
 def corrected_form_for_422(
