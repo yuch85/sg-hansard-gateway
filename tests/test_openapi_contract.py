@@ -62,7 +62,7 @@ def test_report_200_json_schema_named() -> None:
     expected = {
         "report_id", "date", "title", "topic_type", "source_url", "volume",
         "parliament_no", "session_no", "sitting_no", "speeches", "transcript_sha256",
-        "url", "links",
+        "parser_version", "url", "links",
     }
     assert set(props) == expected
     assert "self" in props["links"]["properties"]

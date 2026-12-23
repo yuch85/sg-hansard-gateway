@@ -149,6 +149,19 @@ def _speech_schema() -> dict[str, Any]:
             "speaker_role": _optional_str("Normalized role (e.g. 'MP', 'Minister') or null."),
             "paragraphs": {"type": "array", "items": {"type": "string"},
                            "description": "Verbatim transcript paragraphs, in order."},
+            "speaker_basis": _optional_str(
+                "'stated' when the page names the speaker; 'continued' when the turn "
+                "carries on the previous named speaker (speaker_original is then null); "
+                "null for procedural text."),
+            "locators": {"type": "array",
+                         "description": "Printed column or page numbers; the first is the "
+                                        "one in force where the speech starts.",
+                         "items": {"type": "object", "properties": {
+                             "kind": {"type": "string", "enum": ["column", "page"]},
+                             "number": {"type": "integer"},
+                             "paragraph": {"type": "integer",
+                                           "description": "Index into paragraphs where it takes effect."},
+                         }}},
         },
     }
 
@@ -217,6 +230,8 @@ def _report_schema() -> dict[str, Any]:
                          "description": "The verbatim transcript, speaker by speaker."},
             "transcript_sha256": {"type": "string",
                                   "description": TRANSCRIPT_SHA256_DESCRIPTION},
+            "parser_version": {"type": "string",
+                               "description": "Parser release; a digest changes only when it does."},
             "url": {"type": "string",
                     "description": "Absolute, token-bearing URL for this report (self link)."},
             "links": {"type": "object",

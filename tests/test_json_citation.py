@@ -47,6 +47,14 @@ PRE_SPEECH_KEYS: tuple[str, ...] = (
 )
 #: The two approved additions, appended AFTER the pre-existing keys.
 NEW_SPEECH_KEYS: tuple[str, ...] = ("speech_id", "cite_url")
+#: Added by the old-debate parser (PR 5); they sit between the pre-existing
+#: keys and the two above, in dataclass order.
+PARSER_SPEECH_KEYS: tuple[str, ...] = ("speaker_basis", "locators")
+#: Top-level key added by the same change.
+PARSER_REPORT_KEYS: frozenset[str] = frozenset({"parser_version"})
+#: The MP_NAME parser (PR 6) fills these where the pre-amendment baseline held
+#: null; a baseline value that is not null must still match.
+PARSER_FILLED_KEYS: frozenset[str] = frozenset({"speaker_name", "speaker_role"})
 
 
 def _topic_fixture() -> dict[str, Any]:
@@ -67,19 +75,11 @@ def _fetch(client: TestClient, route: str) -> tuple[str, str]:
 
 def _speech_key_order(json_text: str) -> list[tuple[str, ...]]:
     """The per-speech key order as it appears in the raw JSON text (order is
-    part of the amendment contract — json.loads would lose it).
-
-    Anchors on ``"sequence"`` (every speech object's first key) and scans the
-    object's key positions up to its closing brace (the paragraphs array's
-    inner objects carry no ``"key":``-shaped strings — they are plain text
-    values — so the scan is unambiguous)."""
-    orders: list[tuple[str, ...]] = []
-    for match in re.finditer(r'"sequence":', json_text):
-        start = match.start()
-        end = json_text.index("}", start)
-        segment = json_text[start:end]
-        orders.append(tuple(re.findall(r'"([a-z_]+)":', segment)))
-    return orders
+    part of the amendment contract; a plain ``json.loads`` dict would also
+    keep it, but pairs make the claim explicit). Only a speech's own keys
+    count, not those of the locator objects inside it."""
+    report = dict(json.loads(json_text, object_pairs_hook=list))
+    return [tuple(key for key, _ in speech) for speech in report["speeches"]]
 
 
 # --------------------------------------------------------------------------- #
@@ -130,7 +130,7 @@ def test_json_speech_key_order_appended_not_reordered(
         assert keys[: len(PRE_SPEECH_KEYS)] == PRE_SPEECH_KEYS, (
             f"pre-existing speech key order changed: {keys}"
         )
-        assert keys[len(PRE_SPEECH_KEYS):] == NEW_SPEECH_KEYS, (
+        assert keys[len(PRE_SPEECH_KEYS):] == PARSER_SPEECH_KEYS + NEW_SPEECH_KEYS, (
             f"speech keys are not exactly pre-existing + the two "
             f"appended additions: {keys}"
         )
@@ -146,8 +146,8 @@ def _assert_additive_delta(
 ) -> None:
     """The re-pin delta is EXACTLY: the two new per-speech keys; every
     pre-existing value (top-level + per-speech) identical; no other change."""
-    # Top level: same keys (c9 adds NO top-level keys), all values equal.
-    assert set(before.keys()) == set(after.keys()), (
+    # Top level: the baseline keys plus parser_version, all values equal.
+    assert set(before.keys()) | PARSER_REPORT_KEYS == set(after.keys()), (
         f"top-level key set changed: added={set(after) - set(before)}, "
         f"removed={set(before) - set(after)}"
     )
@@ -166,13 +166,15 @@ def _assert_additive_delta(
         b, a = before_by_seq[seq], after_by_seq[seq]
         # (1) every pre-existing field value-identical.
         for key, value in b.items():
+            if key in PARSER_FILLED_KEYS and value is None:
+                continue
             assert a.get(key) == value, (
                 f"speech {seq}: pre-existing field {key!r} changed: "
                 f"{value!r} != {a.get(key)!r}"
             )
         # (4) the ONLY additions are the two approved keys.
         added = set(a.keys()) - set(b.keys())
-        assert added == set(NEW_SPEECH_KEYS), (
+        assert added == set(NEW_SPEECH_KEYS) | set(PARSER_SPEECH_KEYS), (
             f"speech {seq}: unexpected key additions {added!r}"
         )
 
@@ -246,11 +248,11 @@ def test_text_format_unchanged_by_c9(client_with_index: TestClient) -> None:
 
 
 def test_json_top_level_key_set_unchanged(client_with_index: TestClient) -> None:
-    """(4) top-level: the rendered key set == the baseline key set (c9 adds
-    NO top-level keys — the amendment is per-speech only)."""
+    """(4) top-level: the rendered key set == the baseline key set plus
+    ``parser_version`` (c9 itself adds no top-level keys)."""
     baseline = json.loads(
         (BASELINE_DIR / f"report_{E2E_REPORT_ID}.json").read_text("utf-8")
     )
     json_text, _ = _fetch(client_with_index, f"/report/{E2E_REPORT_ID}")
     after = json.loads(json_text)
-    assert set(after.keys()) == set(baseline.keys())
+    assert set(after.keys()) == set(baseline.keys()) | PARSER_REPORT_KEYS

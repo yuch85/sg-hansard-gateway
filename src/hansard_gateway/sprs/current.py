@@ -24,6 +24,7 @@ from typing import Any, Optional, Sequence
 from bs4 import BeautifulSoup
 
 from hansard_gateway.models import HansardReport, Speech
+from hansard_gateway.sprs.names import split_label
 from hansard_gateway.sprs.payload import TopicPayload
 
 #: ``sittingDate`` arrives unpadded (``8-1-2025``); ``%d-%m-%Y`` accepts it.
@@ -79,13 +80,15 @@ def _walk_speeches(fragment: str) -> list[Speech]:
             speeches[-1].paragraphs.append(text)
             return
         current_speaker = speaker
+        name, role = split_label(speaker) if speaker else (None, None)
         speeches.append(
             Speech(
                 sequence=len(speeches) + 1,
                 speaker_original=speaker,
-                speaker_name=None,
-                speaker_role=None,
+                speaker_name=name,
+                speaker_role=role,
                 paragraphs=[text],
+                speaker_basis="stated" if speaker else None,
             )
         )
 

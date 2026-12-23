@@ -88,69 +88,35 @@ def test_column_mark_preserved(fixtures_dir: Path) -> None:
     assert "Column:" in transcript
 
 
-def test_paragraph_counts_derived_from_fixture(fixtures_dir: Path) -> None:
-    """F3: per-speech paragraph counts match the fixture's real <p> structure.
-
-    The expected count is computed PROGRAMMATICALLY from the committed fixture
-    (count the actual <p> blocks per speaker segment using the same cleaning
-    the parser applies) — never hard-coded.
-    """
-    from hansard_gateway.sprs.legacy import (
-        _clean_text,
-        _paragraph_blocks,
-        _split_segments,
-    )
-
-    raw = _load_payload(fixtures_dir)
-    html = raw["htmlContent"]  # type: ignore[index]
-    segments = _split_segments(html)
-
+def test_one_speech_per_marker(fixtures_dir: Path) -> None:
+    """Numbering follows the markers: one speech per ``MP_NAME`` comment."""
+    html = _load_payload(fixtures_dir)["htmlContent"]  # type: ignore[index]
+    markers = len(re.findall(r"<!--\s*MP_NAME:", html))
     report = _report(fixtures_dir)
-    substantive = [
-        frag for _, frag in segments if len(_clean_text(frag)) >= 3
-    ]
-    assert len(report.speeches) == len(substantive), (
-        f"speech count {len(report.speeches)} != "
-        f"substantive segments {len(substantive)}"
-    )
-
-    for speech, (speaker, fragment) in zip(report.speeches, segments):
-        if len(_clean_text(fragment)) < 3:
-            continue
-        expected = _paragraph_blocks(fragment)
-        assert len(speech.paragraphs) == len(expected), (
-            f"speaker {speaker!r}: got {len(speech.paragraphs)} paragraphs, "
-            f"expected {len(expected)} from fixture <p> blocks"
-        )
+    assert [s.sequence for s in report.speeches] == list(range(1, markers + 1))
 
 
-def test_exact_transformation_preservation(fixtures_dir: Path) -> None:
-    """F3 (copilot pass-1 Major 6): per-segment exact-transformation proof.
+def test_no_text_lost_or_repeated(fixtures_dir: Path) -> None:
+    """Every visible character of the transcript appears once in the speeches."""
+    from collections import Counter
 
-    For each speaker segment: old_text = _clean_text(segment) and
-    new_paragraphs = [clean(p) for p in <p> blocks if nonempty], then
-    old_text == " ".join(new_paragraphs). This proves ONLY paragraph
-    boundaries were restored — no body character edited.
-    """
-    from hansard_gateway.sprs.legacy import (
-        _clean_text,
-        _paragraph_blocks,
-        _split_segments,
-    )
+    from bs4 import BeautifulSoup
 
-    raw = _load_payload(fixtures_dir)
-    html = raw["htmlContent"]  # type: ignore[index]
-    segments = _split_segments(html)
-
-    for speaker, fragment in segments:
-        old_text = _clean_text(fragment)
-        if len(old_text) < 3:
-            continue
-        new_paragraphs = _paragraph_blocks(fragment)
-        assert old_text == " ".join(new_paragraphs), (
-            f"speaker {speaker!r}: old_text != ' '.join(new_paragraphs) — "
-            f"a body character was edited, not just boundaries restored"
-        )
+    html = _load_payload(fixtures_dir)["htmlContent"]  # type: ignore[index]
+    soup = BeautifulSoup(html, "lxml")
+    for node in soup(["head", "script", "style"]):
+        node.decompose()
+    for table in soup.find_all("table"):
+        if table.find(string=re.compile("Parliament No:")):
+            table.decompose()
+            break
+    page = Counter("".join(soup.get_text(" ").split()))
+    report = _report(fixtures_dir)
+    kept = Counter("".join(" ".join(p for s in report.speeches for p in s.paragraphs).split()))
+    assert kept - page == Counter()
+    # Only the column line and heading before the first speaker are left out;
+    # the title already carries the heading.
+    assert page - kept == Counter("".join(f"Column: 919 {report.title}".split()))
 
 
 def test_transcript_sha256_stable(fixtures_dir: Path) -> None:

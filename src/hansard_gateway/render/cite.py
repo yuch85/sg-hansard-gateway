@@ -175,7 +175,7 @@ def cite_label(*, sequence: int, speech: Speech) -> str:
     (:func:`toc.speaker_label`) is untouched: the bound applies to the Cite
     anchor text only.
     """
-    speaker = speech.speaker_original or PROCEDURAL_LABEL
+    speaker = speaker_label(speech=speech)
     if len(speaker) > CITE_LABEL_MAX_CHARS:
         speaker = speaker[: CITE_LABEL_MAX_CHARS - 1] + "…"
     return f"speech {sequence} — {speaker}"

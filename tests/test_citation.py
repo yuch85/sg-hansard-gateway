@@ -621,7 +621,7 @@ def test_report_bodies_verbatim(
             f"/a/{TEST_TOKEN}/report/{E2E_REPORT_ID}?format=json"
         )
     data = json.loads(r.text)
-    # The parser normalizes whitespace (sprs legacy _clean_text: collapse all
+    # The parser normalizes whitespace (it collapses all
     # runs to single spaces), so the page carries the collapsed form — that IS
     # the verbatim normalized transcript the SHA footer fingerprints. The
     # speaker name renders in the h3 header AND at the body's start (legacy
