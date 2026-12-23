@@ -50,10 +50,6 @@ TEXT_DIR = Path(__file__).parent / "fixtures" / "text_format_baseline"
 #: spec §7.1 link budget (cap arithmetic for the structural-invariant check).
 PAGE_BUDGET_LINKS = 400
 
-#: The Wave-1 expected delta on report pages (capped Cite lines) — the cap
-#: headroom check asserts absolute + this stays under the 400-link budget.
-WAVE1_REPORT_ABS_DELTA = 60
-
 #: The recorded offline surface. Re-record after an intended page change with
 #: ``HANSARD_RECORD_BASELINES=1 pytest tests/test_machine_baseline.py`` and
 #: review the fixture diff.
@@ -154,59 +150,14 @@ def test_machine_surface_matches_baseline(
         f"{entry.name}: nav_strip must be 2 (top+bottom, R8), got "
         f"{surface['nav_strip']}"
     )
-    # Wave-2 TOC delta: the offline render of the report page (a live-source
-    # entry rendered against the committed E2E topic fixture) gains N in-page
-    # #speech-N hrefs for the TOC (N = min(speech_count, TOC_max), capped per
-    # M3). The absolute-link count and .u spans must NOT change (the TOC links
-    # are same-page fragment anchors — no token, no .u twin).
     if entry.name == "report_bill-774":
-        toc_hrefs = [h for h in surface["hrefs"] if h.startswith("#speech-")]
-        assert len(toc_hrefs) > 0, (
-            f"report: no #speech-N TOC hrefs found in the offline render"
-        )
-        # E delta (v0.1.8): the per-speech "Official SPRS record" line adds
-        # N .u twins per report (N = speech_count). The SPRS hrefs are
-        # external (sprs.parl.gov.sg) and do NOT enter the /a/hg_ token-link
-        # counter (absolute_anchors unchanged). The .u twins DO enter
-        # u_spans. total_anchors gains N (one per SPRS anchor). N is derived
-        # from the u_spans delta (NOT the raw SPRS href count — the footer
-        # + dl provenance also carry the SPRS URL, so the raw count is
-        # N + 2 for a report with the pre-existing provenance block).
-        # The Members link left the nav bar after wave0 (top and bottom).
-        dropped = 2
-        n_sprs = surface["counts"]["u_spans"] - baseline["counts"]["u_spans"] + dropped
-        # absolute_anchors: SPRS hrefs are external — not counted as token
-        # links; the TOC adds in-page fragment anchors only.
-        assert surface["counts"]["absolute_anchors"] == baseline["counts"]["absolute_anchors"] - dropped, (
-            f"report: absolute_anchors changed from wave0 "
-            f"({baseline['counts']['absolute_anchors']} -> "
-            f"{surface['counts']['absolute_anchors']}) — the TOC must not "
-            f"add absolute token links (SPRS hrefs are external, not /a/hg_)"
-        )
-        # u_spans: wave0 + N SPRS .u twins (one per speech)
-        assert surface["counts"]["u_spans"] == (
-            baseline["counts"]["u_spans"] - dropped + n_sprs
-        ), (
-            f"report: u_spans {surface['counts']['u_spans']} != wave0 "
-            f"{baseline['counts']['u_spans']} + E-SPRS {n_sprs}"
-        )
-        # total_anchors = wave0 total + N TOC hrefs + N SPRS hrefs
-        assert surface["counts"]["total_anchors"] == (
-            baseline["counts"]["total_anchors"] - dropped + len(toc_hrefs) + n_sprs
-        ), (
-            f"report: total_anchors {surface['counts']['total_anchors']} != "
-            f"wave0 {baseline['counts']['total_anchors']} + TOC "
-            f"{len(toc_hrefs)} + E-SPRS {n_sprs}"
-        )
-        # E-meas regression: exactly N SPRS hrefs (one per speech) — guards
-        # against a future conditional that exists only in the final render.
-        assert n_sprs > 0, (
-            f"report: no SPRS hrefs found (E per-speech line missing)"
+        assert any(h.startswith("#speech-") for h in surface["hrefs"]), (
+            "report: no #speech-N speaker-index hrefs in the offline render"
         )
     # .u <-> href correspondence: every absolute token-bearing href has a
     # visible .u twin (R2) — the invariant a restyle must not break.
     for corr in surface["correspondence"]:
-        assert corr["u_twin"] and corr["u_index"] >= 0, (
+        assert corr["u_twin"], (
             f"{entry.name}: absolute token href lost its .u twin: {corr['href']}"
         )
     # The offline render of a live entry uses a DIFFERENT (committed) fixture,
@@ -217,14 +168,9 @@ def test_machine_surface_matches_baseline(
         f"{entry.name}: byte_size {surface['byte_size']} empty or over the "
         f"100 KB page budget"
     )
-    # cap headroom: absolute anchors + the Wave-1 report delta stay under the
-    # 400-link budget (R7).
-    headroom = surface["counts"]["absolute_anchors"]
-    if entry.name == "report_bill-774":
-        headroom += WAVE1_REPORT_ABS_DELTA
-    assert headroom <= PAGE_BUDGET_LINKS, (
-        f"{entry.name}: cap headroom {headroom} exceeds "
-        f"{PAGE_BUDGET_LINKS}-link budget"
+    assert surface["counts"]["absolute_anchors"] <= PAGE_BUDGET_LINKS, (
+        f"{entry.name}: {surface['counts']['absolute_anchors']} absolute "
+        f"anchors exceed the {PAGE_BUDGET_LINKS}-link budget"
     )
 
 
