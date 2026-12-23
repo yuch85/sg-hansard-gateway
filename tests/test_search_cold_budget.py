@@ -71,8 +71,7 @@ def _purge_cache(client: TestClient, query: str) -> None:
     cache = client.app.state.cache
     key = cache.search_key(
         keyword=unquote(query),
-        date_from="", date_to="",
-        limit=settings.search_max_limit)
+        date_from="", date_to="", speaker="", limit=settings.search_max_limit)
     # Drop both the sweep entry and every per-page memo for it.
     cache._cache.pop(key, None)
     for k in [k for k in cache._cache if k.startswith(key + ":page:")]:

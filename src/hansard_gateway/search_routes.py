@@ -113,6 +113,7 @@ def register_search_routes(
             keyword=q,
             date_from=date_from.isoformat() if date_from else "",
             date_to=date_to.isoformat() if date_to else "",
+            speaker=speaker or "",
             limit=limit)
         page_key = cache.search_page_key(sweep_key=key, page=page)
         cached_page = cache.get(key=page_key)
@@ -238,7 +239,7 @@ def register_search_routes(
             return admission_response(admission, fmt=format, token=ctx.token)
         day_iso = parsed.isoformat()
         key = cache.search_key(
-            keyword="", date_from=day_iso, date_to=day_iso,
+            keyword="", date_from=day_iso, date_to=day_iso, speaker="",
             limit=settings.cache_maxsize)
         hits = cache.get(key=key)
         request.scope["state"]["cache_hit"] = hits is not None
