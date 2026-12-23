@@ -25,6 +25,9 @@ from hansard_gateway.sprs.client import SprsClient
 
 logger = logging.getLogger(__name__)
 
+#: Where an open-ended search starts: before the first sitting on record.
+_EARLIEST = date(1955, 1, 1)
+
 #: Floor sitting date for rows whose date fields are missing.
 _FALLBACK_DATE = date(1965, 1, 1)
 
@@ -37,7 +40,7 @@ _DATES_SPRS3 = "%d-%m-%Y"
 _VERSION_SPRS3 = "sprs3"
 
 #: Bounded length for the excerpt surfaced in search results.
-_EXCERPT_MAX = 300
+EXCERPT_MAX_CHARS = 300
 
 
 def parse_sitting_date(*, version: Optional[str], value: Optional[str]) -> date | None:
@@ -85,7 +88,7 @@ def normalize_row(row: dict[str, Any]) -> SearchHit:
     content = row.get("reportContent")
     excerpt: Optional[str] = None
     if isinstance(content, str) and content.strip():
-        excerpt = " ".join(content.split())[:_EXCERPT_MAX]
+        excerpt = " ".join(content.split())[:EXCERPT_MAX_CHARS]
     return SearchHit(
         report_id=report_id,
         link_id=link_id,
@@ -139,7 +142,7 @@ class SprsSearchProvider:
         estimate. ``None`` = sweep to completion (small queries, the /date
         TOC sweep, warm-cache rebuilds).
         """
-        lo = date_from or _FALLBACK_DATE
+        lo = date_from or _EARLIEST
         hi = date_to or date.today()
         rows, total, budget_truncated = await self._sweep(
             keyword=query, date_from=lo, date_to=hi, mp_name=speaker or "",
@@ -169,7 +172,7 @@ class SprsSearchProvider:
         select_page`. ``budget_truncated`` is True only when the cold page
         budget stopped the sweep early (rows remain uncollected); a no-gain
         short-sweep is NOT budget-truncated and keeps the legacy pagination."""
-        lo = date_from or _FALLBACK_DATE
+        lo = date_from or _EARLIEST
         hi = date_to or date.today()
         return await self._sweep(
             keyword=query, date_from=lo, date_to=hi, mp_name=speaker or "",

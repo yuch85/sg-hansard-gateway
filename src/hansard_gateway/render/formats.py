@@ -92,7 +92,7 @@ def render_search_format(*, page: SearchPage, fmt: str, token: str = "") -> str:
     lines = [
         f"Query: {page.query}",
         results_line(page=page, hits=page.hits),
-        f"Page: {page.page} (limit {page.limit})",
+        f"Page: {page.page} of {max(page.page_count, 1)} (limit {page.limit})",
         "",
     ]
     for hit in page.hits:

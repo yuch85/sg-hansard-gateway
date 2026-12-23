@@ -236,17 +236,18 @@ def render_report(*, report: HansardReport, token: str, retrieved: str,
 def results_line(*, page: SearchPage, hits: list[SearchHit]) -> str:
     """The honest results header (F-4).
 
-    ``page.total`` is the upstream-observed total — an ESTIMATE (SPRS's
-    load-balanced nodes disagree on totals; it is the max of per-page
-    probes, not a true count). The exact number rendered is
-    ``len(hits)``. The header therefore reads
-    "Showing N of ~T estimated results" whenever N differs from T, and
-    "Results: N" when they agree — no bare misleading number.
-    """
+    ``page.rendered_total`` is the exact length of the ranked list. When the
+    sweep stopped early ``page.total`` is the upstream's estimate of the full
+    result set, and the header says so."""
     shown = len(hits)
-    if page.total and page.total != shown:
-        return f"Showing {shown} of ~{page.total:,} estimated results"
-    return f"Results: {shown}"
+    listed = page.rendered_total or shown
+    line = (f"Results: {shown}" if shown == listed
+            else f"Showing {shown} of {listed:,} results")
+    if page.truncated and page.total > listed:
+        line += f", about {page.total:,} match upstream"
+    if page.page_count > 1:
+        line += f" (page {page.page} of {page.page_count})"
+    return line
 
 
 def render_search(*, page: SearchPage, token: str, page_note: Optional[str] = None,
@@ -255,8 +256,9 @@ def render_search(*, page: SearchPage, token: str, page_note: Optional[str] = No
     from hansard_gateway.render.links import self_search_url
 
     self_url = self_search_url(
-        token=token, query=page.query, date_from="", date_to="",
-        speaker="", page=page.page, limit=page.limit,
+        token=token, query=page.query, date_from=page.filters["from"] or "",
+        date_to=page.filters["to"] or "", speaker=page.filters["speaker"] or "",
+        page=page.page, limit=page.limit,
     )
     context: dict[str, Any] = {
         "query": page.query,

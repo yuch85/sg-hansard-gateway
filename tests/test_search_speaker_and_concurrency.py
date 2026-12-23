@@ -66,7 +66,7 @@ def test_pair_is_asked_before_sprs_has_answered(client_with_index: TestClient) -
         respx.post(PAIR).mock(side_effect=pair)
         response = _get(client_with_index, "q=concurrent")
     assert response.status_code == 200
-    assert [h["link_id"] for h in response.json()["hits"]] == ["sprs-1", "pair-1"]
+    assert [h["link_id"] for h in response.json()["hits"]] == ["pair-1", "sprs-1"]
 
 
 def test_sprs_failure_returns_502_without_waiting_for_pair(client_with_index: TestClient) -> None:

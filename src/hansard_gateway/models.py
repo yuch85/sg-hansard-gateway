@@ -56,6 +56,8 @@ class SearchHit:
     report_type: str | None
     speaker: str | None
     excerpt: str | None
+    #: "introduction", "second_reading", "third_reading", "other" or None.
+    stage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,8 +80,11 @@ class SearchPage:
     #: Exact number of hits retrieved by the provider for this page's
     #: query (F-4 honest header); 0 = unknown (legacy callers).
     rendered_total: int = 0
-    #: True when the sweep was bounded to the cold page budget and did NOT
-    #: collect the full probed result set (27.1-search-hop-rectify). Drives
-    #: the honest truncated note + the pagination cap (continuation links
-    #: span only the collected rows). A complete sweep is never truncated.
+    #: True when the sweep stopped before the end of the result set, so
+    #: ``rendered_total`` is below the upstream estimate ``total``.
     truncated: bool = False
+    #: Pages that hold hits (0 when there are none).
+    page_count: int = 0
+    #: The filters applied, as the request gave them (null when absent).
+    filters: dict[str, str | None] = field(
+        default_factory=lambda: {"from": None, "to": None, "speaker": None})

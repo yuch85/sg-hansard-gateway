@@ -12,6 +12,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Optional
 
+from hansard_gateway.index.catalogue import IndexedReport
+
 #: The 36 single-char "letters" for the launcher's Find-a-topic block
 #: (spec §4.1): a-z and 0-9.
 ALPHABET: tuple[str, ...] = (
@@ -235,3 +237,12 @@ def bills_letter(conn: sqlite3.Connection, letter: str) -> list[tuple[str, int]]
         (letter,),
     )
     return [(row[0], row[1]) for row in cur.fetchall()]
+
+
+def indexed_reports(conn: sqlite3.Connection) -> list[IndexedReport]:
+    """Every report row with a real date, for the in-memory catalogue."""
+    cur = conn.execute(
+        "SELECT report_id, link_id, sitting_date, title, report_type "
+        "FROM report WHERE date(sitting_date) = sitting_date ORDER BY rowid"
+    )
+    return [IndexedReport(*row) for row in cur.fetchall()]

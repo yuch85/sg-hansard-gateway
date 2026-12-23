@@ -69,13 +69,8 @@ def _purge_cache(client: TestClient, query: str) -> None:
     from urllib.parse import unquote
 
     cache = client.app.state.cache
-    key = cache.search_key(
-        keyword=unquote(query),
-        date_from="", date_to="", speaker="", limit=settings.search_max_limit)
-    # Drop both the sweep entry and every per-page memo for it.
-    cache._cache.pop(key, None)
-    for k in [k for k in cache._cache if k.startswith(key + ":page:")]:
-        cache._cache.pop(k, None)
+    cache._cache.pop(cache.search_key(
+        keyword=unquote(query), date_from="", date_to="", speaker=""), None)
 
 
 def _stub_sprs(mock: respx.MockRouter, rows: list[dict[str, Any]]) -> None:
@@ -140,9 +135,8 @@ def test_cold_large_query_bounded_post_count(client_with_index: TestClient) -> N
     # tighter: assert the sweep really stopped early.
     full_sweep_calls = 1000 // s.search_page_size + s.search_max_no_gain + 1
     assert route.call_count < full_sweep_calls
-    # The F-4 honest header: the rendered slice of the ~1,000 estimate
-    # (limit 50 upstream + the boost-pinned index reports, if any).
-    assert " of ~1,000 estimated results" in resp.text, resp.text[:600]
+    # The F-4 honest header: the ranked list against the ~1,000 estimate.
+    assert "about 1,000 match upstream" in resp.text, resp.text[:600]
 
 
 def test_cold_truncated_page_honest_header_and_boost(
@@ -157,13 +151,13 @@ def test_cold_truncated_page_honest_header_and_boost(
     resp = _search(client_with_index, query=_HIB_QUERY, rows=rows)
     assert resp.status_code == 200
     body = resp.text
-    # Honest F-4 header: the rendered slice (limit upstream rows + the
-    # boost-pinned index reports) of the ~1,000 estimate.
-    assert "Showing" in body and " of ~1,000 estimated results" in body
+    # Honest F-4 header: the ranked list (collected rows + the pinned report)
+    # against the ~1,000 estimate.
+    collected = s.search_cold_page_budget * s.search_page_size
+    assert f"Showing 50 of {collected + 1} results, about 1,000 match upstream" in body
     # Honest truncated-sweep note: the COLLECTED count (budget*page_size),
     # never the bare estimate.
-    collected = s.search_cold_page_budget * s.search_page_size
-    assert f"first {collected:,} of ~{1000:,} estimated" in body
+    assert f"first {collected:,} of about {1000:,} results" in body
     # F-4 boost survives the truncated row set: the index-pinned HIB report
     # leads the page, above every upstream row (page 1 = b1 + r0000-r00049,
     # the first 50 of the 100 collected).
@@ -172,12 +166,12 @@ def test_cold_truncated_page_honest_header_and_boost(
     assert first_report < first_upstream, (
         "the boost-pinned report must lead the page, above upstream rows"
     )
-    assert "pinned to the top" in body
+    assert "carry the title you searched for" in body
     # Pagination stays click-only: a rendered absolute ?page=2 link.
     assert f"{settings.public_base_url.rstrip('/')}/a/{TEST_TOKEN}/search?" in body
     assert "page=2" in body
-    # JSON carries the honest fields: rendered_total = collected rows,
-    # total = probed estimate.
+    # JSON carries the honest fields: rendered_total = the ranked list
+    # (collected rows + the pinned report), total = probed estimate.
     with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
         _stub_sprs(mock, rows)
         pair = respx.mock(base_url=PAIR_BASE, assert_all_called=False,
@@ -189,8 +183,10 @@ def test_cold_truncated_page_honest_header_and_boost(
         finally:
             pair.stop()
     data = json_resp.json()
-    assert data["rendered_total"] == collected
+    assert data["rendered_total"] == collected + 1
     assert data["total"] == 1000
+    assert data["truncated"] is True
+    assert data["page_count"] == 3
 
 
 def test_cold_truncated_page2_answers_from_cache(client_with_index: TestClient) -> None:
@@ -219,9 +215,8 @@ def test_cold_truncated_page2_answers_from_cache(client_with_index: TestClient) 
         "page 2 of the collected rows must be served from the cache — "
         f"no new sweep (page1={calls_page1}, page2={calls_page2})"
     )
-    # Page 2 renders the next slice of the collected rows (r0050-r00099)
-    # plus the boost-pinned index report, and stays honest about the
-    # estimate.
+    # Page 2 renders the next slice of the ranked list and stays honest about
+    # the estimate.
     with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
         _stub_sprs(mock, rows)
         pair = respx.mock(base_url=PAIR_BASE, assert_all_called=False,
@@ -233,19 +228,19 @@ def test_cold_truncated_page2_answers_from_cache(client_with_index: TestClient) 
         finally:
             pair.stop()
     data = page2_json.json()
-    assert data["rendered_total"] == s.search_cold_page_budget * s.search_page_size
-    # Boost still applies on the continuation page: the pinned b1 leads.
-    assert data["hits"][0]["link_id"] == _HIB_REPORT_ID
-    assert "r0050" in [h["link_id"] for h in data["hits"]]
-    assert " of ~1,000 estimated results" in page2.text
+    assert data["rendered_total"] == s.search_cold_page_budget * s.search_page_size + 1
+    # The pinned b1 led page 1, so page 2 carries on from r0049.
+    ids = [h["link_id"] for h in data["hits"]]
+    assert _HIB_REPORT_ID not in ids and ids[0] == "r0049"
+    assert "about 1,000 match upstream" in page2.text
 
 
 def test_cold_page_beyond_collected_rows_honest_end(
     client_with_index: TestClient,
 ) -> None:
-    """A continuation page past the collected rows: 200, an honest
-    'end of the collected results' note, and a rendered link BACK to page 1
-    (never a re-sweep — pagination stays click-only)."""
+    """A page past the last one: 200, an honest 'past the last page' note,
+    and a rendered link BACK to page 1 (never a re-sweep — pagination stays
+    click-only)."""
     s = Settings()
     rows = _corpus(1000, max_result=1000)
     _purge_cache(client_with_index, _HIB_QUERY)
@@ -258,13 +253,13 @@ def test_cold_page_beyond_collected_rows_honest_end(
             client_with_index.get(f"/a/{TEST_TOKEN}/search?q={_HIB_QUERY}")
             calls_page1 = mock.post("/searchResult").call_count
             page3 = client_with_index.get(
-                f"/a/{TEST_TOKEN}/search?q={_HIB_QUERY}&page=3")
+                f"/a/{TEST_TOKEN}/search?q={_HIB_QUERY}&page=4")
             calls_page3 = mock.post("/searchResult").call_count
         finally:
             pair.stop()
     assert page3.status_code == 200
     assert calls_page3 == calls_page1, "past-end page must not re-sweep"
-    assert "End of the collected results" in page3.text
+    assert "past the last page of results" in page3.text
     # The back-to-page-1 link is a RENDERED finished URL (no ?page= param).
     back = f"{settings.public_base_url.rstrip('/')}/a/{TEST_TOKEN}/search?q={_HIB_QUERY}"
     assert back in page3.text
@@ -281,7 +276,7 @@ def test_small_query_sweeps_to_completion(client_with_index: TestClient) -> None
     small = 3 * s.search_page_size  # 60 < budget*page_size (100)
     rows = _corpus(small, max_result=small)
     # The fixture index pins 1 report for the exact HIB term; it is not in
-    # the stubbed 60-row upstream corpus, so page 1 renders 60 + 1.
+    # the stubbed 60-row upstream corpus, so the ranked list is 60 + 1.
     pinned = 1
     _purge_cache(client_with_index, _HIB_QUERY)
     with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
@@ -311,16 +306,17 @@ def test_small_query_sweeps_to_completion(client_with_index: TestClient) -> None
             pair.stop()
     data = small_json.json()
     # The sweep collected ALL 60 rows (rendered_total = total = 60) — the
-    # query fits within the budget so it swept to completion. Page 1 renders
-    # the first `limit` (50) of the 60 collected + the boost-pinned b1 = 51.
-    assert data["rendered_total"] == small
+    # query fits within the budget so it swept to completion. The ranked list
+    # is the 60 collected + the pinned b1, and page 1 holds the first `limit`.
+    assert data["rendered_total"] == small + pinned
     assert data["total"] == small
-    assert len(data["hits"]) == s.search_max_limit + pinned
+    assert data["truncated"] is False
+    assert len(data["hits"]) == s.search_max_limit
     assert data["hits"][0]["link_id"] == _HIB_REPORT_ID  # b1 pinned first
     # 60 rows / 20 per page = 3 fetches; the sweep stops when offset (60) >=
     # total (60), so no no-gain tail (the existing D-06 termination).
     assert calls_cold == small // s.search_page_size
-    assert "stopped after the first page budget" not in first.text
+    assert "stopped early" not in first.text
     # Warm within the 600s TTL: a cache hit, no new upstream POST.
     assert warm.status_code == 200
     assert calls_warm == calls_cold

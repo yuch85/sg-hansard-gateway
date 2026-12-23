@@ -41,7 +41,7 @@ def test_search_200_json_schema_named() -> None:
     """/search 200 JSON has the SearchPage named properties."""
     props = _op(SEARCH)["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
     assert set(props) == {"query", "total", "page", "limit", "hits", "provider",
-                          "rendered_total"}
+                          "rendered_total", "truncated", "page_count", "filters"}
 
 
 def test_search_200_media_types() -> None:

@@ -26,7 +26,6 @@ from hansard_gateway.index.loader import IndexService
 from hansard_gateway.main import create_app
 from hansard_gateway.render import did_you_mean
 from hansard_gateway.render.recovery_links import (
-    build_limit_links,
     build_zero_result_recovery,
     corrected_form_for_422,
 )
@@ -187,8 +186,8 @@ def test_zero_result_recovery_page(client: TestClient) -> None:
     assert f"/a/{TEST_TOKEN}/nav/dat" in body
     # The global nav bar (top + bottom).
     assert body.count("Navigate:") == 2
-    # The page size links ride along (spec §6.5).
-    assert "limit=100" in body and "limit=200" in body
+    # The page-size links are gone: 50 is the only real size.
+    assert "Page size" not in body
 
 
 def test_zero_result_broader_multi_word(client: TestClient) -> None:
@@ -455,44 +454,6 @@ def test_ladder_and_facets_survive_upstream_502(client: TestClient) -> None:
                        ("members", r_members), ("launcher", r_launcher)):
         assert resp.status_code == 200, name
         assert "Navigate:" in resp.text, name
-
-
-# --- pagination / limit finished links (spec §6.5) --------------------------------
-
-
-def test_search_offers_limit_links(client: TestClient) -> None:
-    """Every /search offers limit=50/100/200 as finished links (the current
-    50 is labelled; 100/200 link out)."""
-    with respx.mock(base_url=UPSTREAM_BASE, assert_all_called=False) as mock:
-        _stub_empty_search(mock)
-        pair = respx.mock(base_url=PAIR_BASE, assert_all_called=False,
-                          assert_all_mocked=False)
-        pair.start()
-        try:
-            r = client.get(f"/a/{TEST_TOKEN}/search?q=Pension%20Fund")
-        finally:
-            pair.stop()
-    assert r.status_code == 200
-    assert "Page size" in r.text
-    assert "Limit 50 per page (current)" in r.text
-    # The rendered hrefs are HTML-escaped (&amp; for &).
-    assert f"/a/{TEST_TOKEN}/search?q=Pension%20Fund&amp;limit=100" in r.text
-    assert f"/a/{TEST_TOKEN}/search?q=Pension%20Fund&amp;limit=200" in r.text
-
-
-def test_limit_links_builder_direct() -> None:
-    """build_limit_links: three finished links; the current limit is labelled."""
-    out = build_limit_links(
-        token=TEST_TOKEN, query="data", page=2, current_limit=50
-    )
-    urls = [l["url"] for l in out]
-    assert len(out) == 3
-    assert urls[0].endswith("limit=50") and "current" in out[0]["label"]
-    assert urls[1].endswith("limit=100")
-    assert urls[2].endswith("limit=200")
-    # page is preserved for the non-current offers, reset for the current one.
-    assert "page=2" in urls[1] and "page=2" in urls[2]
-    assert "page=" not in urls[0]
 
 
 # --- the single most important invariant (spec §6) --------------------------------
