@@ -132,9 +132,83 @@ def test_second_run_does_not_refetch_old_dates(tmp_path: Path) -> None:
         "2026-08-01": [_raw("a1#", "Alpha")], "2026-08-02": [_raw("a2#", "Beta")],
     }), today=date(2026, 8, 2))
     again = FakeClient()
-    run_crawl(settings=cfg, client=again, today=date(2026, 8, 10))
+    run_crawl(settings=cfg, client=again, today=date(2026, 12, 10))
     assert "2026-08-01" not in again.calls and "2026-08-02" not in again.calls
-    assert "2026-08-10" in again.calls
+    assert "2026-12-10" in again.calls
+
+
+@pytest.mark.parametrize("had_reports", [0, 1])
+@pytest.mark.parametrize(
+    ("sitting_age", "crawled_days_ago", "refetched"),
+    [
+        (0, 0, True),
+        (29, 0, True),
+        (30, 6, False),
+        (30, 7, True),
+        (89, 6, False),
+        (89, 7, True),
+        (90, 89, False),
+    ],
+)
+def test_recheck_schedule(
+    tmp_path: Path, had_reports: int, sitting_age: int, crawled_days_ago: int, refetched: bool
+) -> None:
+    today = date(2026, 12, 23)
+    day = (today - timedelta(days=sitting_age)).isoformat()
+    cfg = _cfg(tmp_path)
+    rows = [_idx_row("a#", day, "Alpha")] if had_reports else []
+    _seed(cfg, rows, [(day, had_reports, _stamp(crawled_days_ago))])
+    fake = FakeClient()
+    run_crawl(settings=cfg, client=fake, today=today)
+    assert (day in fake.calls) is refetched
+
+
+def test_sitting_past_the_tiers_is_refetched_after_90_days(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    _seed(cfg, [_idx_row("a#", "2026-08-01", "Alpha")],
+          [("2026-08-01", 1, _stamp(90)), ("2026-08-02", 0, _stamp(90))])
+    fake = FakeClient()
+    run_crawl(settings=cfg, client=fake, today=date(2026, 12, 23))
+    assert "2026-08-01" in fake.calls
+    assert "2026-08-02" not in fake.calls
+
+
+def test_recrawl_age_setting_caps_the_tier_interval(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path, crawl_recrawl_age_days=2)
+    _seed(cfg, [_idx_row("a#", "2026-08-01", "Alpha")], [("2026-08-01", 1, _stamp(2))])
+    fake = FakeClient()
+    run_crawl(settings=cfg, client=fake, today=date(2026, 9, 15))
+    assert "2026-08-01" in fake.calls
+
+
+def test_reports_added_after_the_first_crawl_are_picked_up(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    first = [_raw("a1#", "Alpha")]
+    run_crawl(settings=cfg, client=FakeClient({"2026-08-01": first}), today=date(2026, 8, 2))
+    grown = first + [_raw("a2#", "Beta")]
+    run_crawl(settings=cfg, client=FakeClient({"2026-08-01": grown}), today=date(2026, 8, 3))
+    assert _ids(cfg) == {"a1#", "a2#"}
+
+
+def test_smaller_answer_keeps_indexed_reports_and_state(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    old = _stamp(1)
+    _seed(cfg, [_idx_row("a1#", "2026-08-01", "Alpha"), _idx_row("a2#", "2026-08-01", "Beta")],
+          [("2026-08-01", 1, old)])
+    fake = FakeClient({"2026-08-01": [_raw("a1#", "Alpha")]})
+    assert run_crawl(settings=cfg, client=fake, today=date(2026, 8, 2)) == 0
+    assert "2026-08-01" in fake.calls
+    assert _ids(cfg) == {"a1#", "a2#"}
+    assert _q(cfg, "SELECT crawled_at FROM crawl_state WHERE sitting_date='2026-08-01'") == [(old,)]
+
+
+def test_cold_refetches_everything(tmp_path: Path) -> None:
+    cfg = _cfg(tmp_path)
+    _seed(cfg, [_idx_row("a#", "2026-08-01", "Alpha")],
+          [("2026-08-01", 1, _stamp(1)), ("2026-08-02", 0, _stamp(1))])
+    fake = FakeClient()
+    run_crawl(settings=cfg, client=fake, cold=True, today=date(2026, 12, 23))
+    assert {"2026-08-01", "2026-08-02"} <= set(fake.calls)
 
 
 def test_refetched_date_replaces_its_rows_only(tmp_path: Path) -> None:
@@ -143,10 +217,10 @@ def test_refetched_date_replaces_its_rows_only(tmp_path: Path) -> None:
           [_idx_row("a1#", "2026-08-01", "Old One"), _idx_row("b1#", "2026-08-01", "Old Two"),
            _idx_row("c1#", "2026-08-02", "Keep Me")],
           [("2026-08-01", 1, _stamp(100)), ("2026-08-02", 1, _stamp(1))])
-    fake = FakeClient({"2026-08-01": [_raw("a2#", "New One")]})
-    assert run_crawl(settings=cfg, client=fake, today=date(2026, 8, 2)) == 0
-    assert fake.calls == ["2026-08-01"]
-    assert _ids(cfg) == {"a2#", "c1#"}
+    fake = FakeClient({"2026-08-01": [_raw("a2#", "New One"), _raw("b2#", "New Two")]})
+    assert run_crawl(settings=cfg, client=fake, today=date(2026, 12, 2)) == 0
+    assert "2026-08-01" in fake.calls and "2026-08-02" not in fake.calls
+    assert _ids(cfg) == {"a2#", "b2#", "c1#"}
 
 
 def test_recent_empty_date_is_rechecked_and_picked_up(tmp_path: Path) -> None:
@@ -164,7 +238,7 @@ def test_old_empty_date_stays_skipped(tmp_path: Path) -> None:
     cfg = _cfg(tmp_path, crawl_start_date="2026-06-01")
     _seed(cfg, [], [("2026-06-10", 0, _stamp(60))])
     fake = FakeClient()
-    run_crawl(settings=cfg, client=fake, today=date(2026, 8, 5))
+    run_crawl(settings=cfg, client=fake, today=date(2026, 12, 5))
     assert "2026-06-10" not in fake.calls
 
 
@@ -272,13 +346,12 @@ def test_seed_state_refuses_empty_index(tmp_path: Path) -> None:
 def test_after_seed_incremental_fetches_only_new_dates(tmp_path: Path) -> None:
     from crawl.crawl_seed import seed_state
 
-    cfg = _cfg(tmp_path)
+    cfg = _cfg(tmp_path, crawl_recheck_tiers=())
     _seeded_index(cfg)
     seed_state(settings=cfg)
     fake = FakeClient({"2026-08-06": [_raw("n#", "New")]})
     assert run_crawl(settings=cfg, client=fake, today=date(2026, 8, 6)) == 0
-    # 08-02 is a seeded empty date inside the 14-day recheck window.
-    assert sorted(fake.calls) == ["2026-08-02", "2026-08-04", "2026-08-05", "2026-08-06"]
+    assert sorted(fake.calls) == ["2026-08-04", "2026-08-05", "2026-08-06"]
     assert {"a1#", "a3#", "n#"} <= _ids(cfg)
 
 
@@ -294,12 +367,8 @@ def test_state_with_reports_but_no_report_rows_refetches_all(tmp_path: Path) -> 
     assert "a1#" in _ids(cfg)
 
 
-def test_recheck_default_is_14_days() -> None:
-    assert Settings().crawl_empty_recheck_days == 14
-
-
 def test_empty_recheck_boundary_exactly_n_days_is_skipped(tmp_path: Path) -> None:
-    cfg = _cfg(tmp_path)  # default window: 14 days
+    cfg = _cfg(tmp_path, crawl_empty_recheck_days=14)
     _seed(cfg, [_idx_row("z#", "2026-07-30", "Existing")],
           [("2026-08-06", 0, _stamp(20)), ("2026-08-07", 0, _stamp(20))])
     fake = FakeClient()

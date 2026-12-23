@@ -261,9 +261,9 @@ mode — see "Let the container crawl by itself" below). Three equivalent ways:
   virtualenv is the build artifact, so no network is needed to START any
   container command, including this one)
 - **Scheduled:** the same line from a host timer or cron (nightly is fine: an
-  incremental run fetches only new dates, dates last crawled 90 or more
-  days ago, and empty dates from the last 14 days, so late-posted reports
-  are picked up). `--cold` is a full rebuild from the start date; the default is
+  incremental run fetches new dates, every date from the last 30 days, dates
+  from the last 90 days once a week, and older sittings every 90 days, so
+  late-posted reports are picked up). `--cold` is a full rebuild from the start date; the default is
   incremental and keeps every earlier report and the crawl bookkeeping.
   `crawl once --seed-state` (one-off, no network) rebuilds the bookkeeping
   from an existing index whose bookkeeping was lost.

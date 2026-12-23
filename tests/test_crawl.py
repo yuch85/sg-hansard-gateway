@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -11,11 +11,10 @@ import pytest
 
 from crawl import crawl_db
 from crawl.crawl_client import CrawlClient, CrawlTransientError
-from crawl.crawl_main import _dates_to_fetch, _to_report_row, run_crawl
+from crawl.crawl_main import _to_report_row, run_crawl
 from hansard_gateway.config import Settings
 
 #: A fixed "now" for deterministic incremental tests.
-_FIXED_NOW = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -294,72 +293,6 @@ def test_mid_build_failure_leaves_live_byte_identical(tmp_path: Path, monkeypatc
     # in live and make the failed dates look done: defect D3).
     assert state == 0
     assert not crawl_db.staging_path(live).exists()
-
-
-def test_incremental_skips_empty_and_fresh_dates(tmp_path: Path) -> None:
-    cfg = _settings(tmp_path)
-    conn = sqlite3.connect(cfg.index_db_path)
-    conn.execute(
-        "CREATE TABLE crawl_state (sitting_date TEXT PRIMARY KEY,"
-        " had_reports INTEGER NOT NULL, crawled_at TEXT NOT NULL)"
-    )
-    fresh = (_FIXED_NOW - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    stale = (_FIXED_NOW - timedelta(days=95)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    conn.execute(
-        "INSERT INTO crawl_state VALUES ('2026-08-01', 0, ?)", (fresh,)
-    )
-    conn.execute(
-        "INSERT INTO crawl_state VALUES ('2026-08-02', 5, ?)", (fresh,)
-    )
-    conn.execute(
-        "INSERT INTO crawl_state VALUES ('2026-05-01', 5, ?)", (stale,)
-    )
-    conn.commit()
-    conn.close()
-    conn = sqlite3.connect(cfg.index_db_path)
-    try:
-        dates = _dates_to_fetch(
-            conn,
-            start=date(2026, 5, 1),
-            end=date(2026, 8, 2),
-            recrawl_age_days=cfg.crawl_recrawl_age_days,
-            cold=False,
-        )
-    finally:
-        conn.close()
-    iso = [d.isoformat() for d in dates]
-    assert "2026-08-01" not in iso, "empty (non-sitting) day must be skipped"
-    assert "2026-08-02" not in iso, "fresh (<90d) day must be skipped"
-    assert "2026-05-01" in iso, "stale (95d) day must be re-fetched"
-    # Unknown days in the window are fetched.
-    assert "2026-06-15" in iso
-
-
-def test_cold_refetches_everything(tmp_path: Path) -> None:
-    cfg = _settings(tmp_path)
-    conn = sqlite3.connect(cfg.index_db_path)
-    conn.execute(
-        "CREATE TABLE crawl_state (sitting_date TEXT PRIMARY KEY,"
-        " had_reports INTEGER NOT NULL, crawled_at TEXT NOT NULL)"
-    )
-    conn.execute(
-        "INSERT INTO crawl_state VALUES ('2026-08-01', 5, ?)",
-        ((_FIXED_NOW - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),),
-    )
-    conn.commit()
-    conn.close()
-    conn = sqlite3.connect(cfg.index_db_path)
-    try:
-        dates = _dates_to_fetch(
-            conn,
-            start=date(2026, 8, 1),
-            end=date(2026, 8, 1),
-            recrawl_age_days=cfg.crawl_recrawl_age_days,
-            cold=True,
-        )
-    finally:
-        conn.close()
-    assert [d.isoformat() for d in dates] == ["2026-08-01"]
 
 
 def test_to_report_row_fallbacks() -> None:
