@@ -91,6 +91,8 @@ def _letters_in_page(html: str) -> collections.Counter[str]:
          "REPUBLIC OF SINGAPORE INDEPENDENCE BILL"),
         ("old_debates/evidence_bill_20120214.json", EVIDENCE_ID, "Evidence (Amendment) Bill"),
         ("old_debates/isa_bill_19890125.json", "006_19890125_S0002_T0003", ""),
+        ("old_debates/committee_of_supply_20120302.json", "008_20120302_S0004_T0005",
+         "Committee of Supply \u2212 Head Q (Ministry of Information, Communications and the Arts)"),
     ],
 )
 def test_every_character_appears_once(name: str, report_id: str, heading: str) -> None:
@@ -183,6 +185,14 @@ def test_stage_direction_is_not_part_of_a_speech() -> None:
     assert "Mr Peter Sung stood up." not in lee.paragraphs
     assert (direction.speaker_basis, direction.paragraphs) == (None, ["Mr Peter Sung stood up."])
     assert speaker.speaker_basis == "stated"
+
+
+def test_chairman_with_a_bold_label_outside_the_member_span_is_a_new_speaker() -> None:
+    report = _report("old_debates/committee_of_supply_20120302.json", "008_20120302_S0004_T0005")
+    assert [s.speaker_original for s in report.speeches] == [
+        "Ms Low Yen Ling", "The Chairman", "Assoc Prof Dr Yaacob Ibrahim",
+    ]
+    assert "Chairman" not in " ".join(report.speeches[0].paragraphs)
 
 
 def test_digest_is_the_paragraph_join(independence: HansardReport) -> None:
