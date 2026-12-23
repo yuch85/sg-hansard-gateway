@@ -219,3 +219,24 @@ def test_speaker_lists_split_into_one_link_per_person(make_client) -> None:
             _sprs_row("r-2", "2020-03-01", "Q2", "oral-answer", "Ms Lee")]
     links = _links(_search(client, "q=Q", rows).text, "Refine by speaker")
     assert [re.search(r"speaker=([^&]+)", u).group(1) for u in links] == ["Ms%20Lee", "Mr%20Tan"]
+
+
+def _date_labels(**kwargs: Any) -> list[str]:
+    from hansard_gateway.render.links import build_refine_by_date
+
+    return [l["label"] for l in build_refine_by_date(token=TEST_TOKEN, query="q", **kwargs)]
+
+
+def test_date_links_are_capped_and_decades_reach_the_rest() -> None:
+    years = [str(y) for y in range(2026, 1966, -1)]
+    labels = _date_labels(hit_years=years, recent_years=years[:10], complete=True)
+    assert labels[:30] == years[:30] and "1960s" in labels and "2020s" in labels
+    assert len(labels) == 30 + 7
+
+
+def test_a_decade_page_offers_its_ten_years_and_a_way_back() -> None:
+    kwargs = dict(date_from="1990-01-01", date_to="1999-12-31", hit_years=["1993", "1995"],
+                  recent_years=["2026"])
+    assert _date_labels(complete=True, **kwargs) == ["1995", "1993", "Any date"]
+    labels = _date_labels(complete=False, **kwargs)
+    assert labels[:10] == [str(y) for y in range(1999, 1989, -1)] and "1990s" not in labels

@@ -28,6 +28,9 @@ from hansard_gateway.render.urls import (
 #: Refine-by-date: how many latest years to offer on a shortened search.
 _RECENT_YEARS_N = 10
 
+#: Refine-by-date: the most year links offered; decades reach the rest.
+_YEARS_N = 30
+
 #: Refine-by-speaker: the top-N speakers among the current hits (spec §4.4).
 _TOP_SPEAKERS_N = 20
 
@@ -99,9 +102,9 @@ def build_refine_by_date(
     """Refine by date (spec §4.4): the SAME q re-run per year and decade.
 
     A complete sweep offers only years that have hits. A shortened one also
-    offers the ten latest years, as its hits are only the first of many. On
-    a decade page the years offered are that decade's ten. ``hit_years`` and
-    ``recent_years`` are 4-digit year strings, most recent first."""
+    offers the ten latest years, as its hits are only the first of many. At
+    most 30 years are offered; a decade page offers its own ten. ``hit_years``
+    and ``recent_years`` are 4-digit year strings, most recent first."""
     decade = _decade_start(date_from, date_to)
     if decade is not None:
         years = [str(decade + i) for i in range(9, -1, -1)]
@@ -109,7 +112,7 @@ def build_refine_by_date(
             years = [y for y in years if y in hit_years]
     else:
         recent = [] if complete else recent_years[:_RECENT_YEARS_N]
-        years = sorted({*hit_years, *recent}, reverse=True)
+        years = sorted({*hit_years, *recent}, reverse=True)[:_YEARS_N]
     spans = [(f"{y}-01-01", f"{y}-12-31", y) for y in years]
     decades = sorted({int(y) // 10 * 10 for y in hit_years} - {decade}, reverse=True)
     spans += [(f"{d}-01-01", f"{d + 9}-12-31", _DECADAL_LABEL.format(year=d))
