@@ -100,14 +100,14 @@ class TokenStore:
         """Re-read the store if the file changed since the last read."""
         version = self._file_version()
         if version != self._version:
-            self._version = version
             self.reload()
+            self._version = version
 
     def reload(self) -> None:
         """Re-read tokens.yaml from disk. Fail-closed on malformed input."""
         try:
             raw = self._path.read_text(encoding="utf-8") if self._path.exists() else ""
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             logger.error(
                 "token store unreadable — fail-closed",
                 extra={"path": str(self._path), "err": str(exc)},

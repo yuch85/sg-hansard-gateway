@@ -108,6 +108,16 @@ def test_unchanged_store_is_not_read_again(tmp_path, monkeypatch) -> None:
     store.refresh()
 
 
+@pytest.mark.parametrize("content", [b"\xff\xfe", b"tokens: [", b"tokens: 3"])
+def test_unreadable_edit_admits_nobody(tmp_path, content) -> None:
+    path = tmp_path / "tokens.yaml"
+    _write(path, True)
+    store = auth.TokenStore(path=path)
+    path.write_bytes(content)
+    store.refresh()
+    assert store.enabled_entries() == []
+
+
 def test_deleted_store_admits_nobody(tmp_path) -> None:
     path = tmp_path / "tokens.yaml"
     _write(path, True)
