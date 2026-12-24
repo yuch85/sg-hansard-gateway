@@ -64,6 +64,9 @@ class Settings:
     # --- Search limits (addendum §18) ---
     search_max_query_len: int = 300
     search_max_limit: int = 50
+    #: Zero-result suggestions compare at most this many distinct query words
+    #: with the term table, so the cost does not grow with the query length.
+    suggest_max_words: int = 8
     search_min_page: int = 1
 
     # --- In-process upstream-content cache (D-13, spec §15) ---
@@ -127,6 +130,17 @@ class Settings:
     #: rendered links. Queries whose probed total fits in the budget sweep to
     #: completion and cache exactly as before.
     search_cold_page_budget: int = 5
+
+    #: Crawl ceiling per sitting day, whatever total the upstream reports.
+    #: The busiest indexed day has 198 reports, about 10 pages.
+    crawl_max_pages_per_sitting: int = 100
+
+    # --- Request log (one JSON line per request) ---
+    #: The log file rolls over at this size and keeps this many old files.
+    log_max_bytes: int = 20_000_000
+    log_backup_count: int = 5
+    #: Longest value taken from a request into one log field.
+    log_max_field_len: int = 500
 
     # --- Pair provider (27-PAIR-SPIKE: X-Browser-ID header, fixed per process) ---
     pair_browser_id: str = "00000000-0000-4000-8000-000000000000"

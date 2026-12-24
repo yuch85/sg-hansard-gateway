@@ -5,6 +5,27 @@ points at the newest release. The gateway is a self-contained container —
 upgrading is `docker pull` + recreate (your `/data` volume carries the index
 and tokens; no migration is needed between these releases).
 
+## Unreleased (robustness)
+
+No image yet.
+
+- A search with no results no longer holds up other requests. Suggestions use
+  at most 8 distinct query words and are worked out off the main loop.
+- Token changes take effect on the next request, without a restart.
+- `/report` now counts towards the per-token request limits when the report is
+  not already cached. A client over its limit gets 429.
+- `speaker` has the same length limit as `q` (300 characters, 422 above it).
+- The request log rolls over at 20 MB and keeps five old files. Long request
+  values are cut to 500 characters. A new field, `peer_addr`, gives the
+  address that really connected.
+- The crawler stops a sitting at 100 pages and tries that date again later.
+- An unexpected Pair response no longer fails the whole search.
+- The container also runs as a non-root user: see the README.
+- Log messages with arguments are no longer dropped by the redaction filter.
+- `certifi` and `soupsieve` are updated.
+- The example compose files publish the app port on loopback only, and the
+  example Caddyfile masks tokens in Caddy's error log.
+
 ## Unreleased (old debates split into named speeches; lost text restored, 2003 to 2011)
 
 No image yet. Rollback: revert the two parser commits; the old digests return.

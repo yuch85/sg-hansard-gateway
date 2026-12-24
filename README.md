@@ -169,7 +169,7 @@ uv sync
 uv run hg-tokens generate my-client
 
 # 3. Run the gateway with your token + a persistent volume
-docker run --rm -p 8000:8000 \
+docker run --rm -p 127.0.0.1:8000:8000 \
   -e HANSARD_PUBLIC_BASE_URL=https://your-domain.example \
   --mount type=bind,source=./tokens.yaml,target=/data/tokens.yaml,readonly=true \
   ghcr.io/yuch85/sg-hansard-gateway:latest
@@ -232,7 +232,9 @@ zero valid tokens):
 | `hg-tokens disable <label>` | revoke |
 
 In a running container: `docker exec <container> hg-tokens <subcommand>`.
-The store has no hot-reload — restart the container after any token change.
+Changes take effect on the next request; no restart is needed. The exception is
+a `tokens.yaml` that you mount into the container as a single file: restart the
+container after you replace that file on the host.
 
 ### Crawl — building the term index
 
@@ -350,7 +352,9 @@ services:
   gateway:
     image: ghcr.io/yuch85/sg-hansard-gateway:latest
     ports:
-      - "8000:8000"
+      # Loopback only: the token is in the URL, so clients must come through
+      # the HTTPS proxy. Widen this only if your proxy runs on another host.
+      - "127.0.0.1:8000:8000"
     environment:
       HANSARD_PUBLIC_BASE_URL: https://your-domain.example   # REQUIRED — your domain
       HANSARD_LOG_STREAM: "1"
@@ -360,6 +364,19 @@ services:
 
 volumes:
   hansard-data:
+```
+
+**Running without root (recommended).** The image also runs as an ordinary
+user. The user must own the data directory and the files in it:
+
+```bash
+docker run -d --user 1000:1000 -e HOME=/tmp \
+  --cap-drop ALL --security-opt no-new-privileges \
+  --memory 2g --pids-limit 256 \
+  --log-opt max-size=20m --log-opt max-file=3 \
+  -p 127.0.0.1:8000:8000 -v /path/owned/by/1000:/data \
+  -e HANSARD_PUBLIC_BASE_URL=https://your-domain.example \
+  ghcr.io/yuch85/sg-hansard-gateway:latest
 ```
 
 Generate a token and place it + an index on the volume before first start

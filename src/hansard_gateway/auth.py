@@ -77,12 +77,31 @@ def _hash_token(plaintext: str) -> str:
 
 
 class TokenStore:
-    """YAML-backed capability-token store. SIGHUP-reloadable, fail-closed."""
+    """YAML-backed capability-token store, fail-closed.
+
+    ``refresh()`` re-reads the file when it changed on disk, so a rotated or
+    disabled token stops working on the next request."""
 
     def __init__(self, *, path: Path) -> None:
         self._path = Path(path)
         self._entries: dict[str, TokenEntry] = {}
+        self._version = self._file_version()
         self.reload()
+
+    def _file_version(self) -> Optional[tuple[int, int, int]]:
+        """What identifies the file's current content; None when absent."""
+        try:
+            st = self._path.stat()
+        except OSError:
+            return None
+        return st.st_ino, st.st_mtime_ns, st.st_size
+
+    def refresh(self) -> None:
+        """Re-read the store if the file changed since the last read."""
+        version = self._file_version()
+        if version != self._version:
+            self._version = version
+            self.reload()
 
     def reload(self) -> None:
         """Re-read tokens.yaml from disk. Fail-closed on malformed input."""
@@ -145,7 +164,7 @@ class TokenStore:
         return len(self._entries)
 
 
-# Module-level store, loaded once at startup; reload() re-reads tokens.yaml.
+# Module-level store; re-read whenever tokens.yaml changes on disk.
 _store: Optional[TokenStore] = None
 
 
@@ -154,6 +173,8 @@ def get_token_store() -> TokenStore:
     global _store
     if _store is None:
         _store = TokenStore(path=settings.tokens_path)
+    else:
+        _store.refresh()
     return _store
 
 

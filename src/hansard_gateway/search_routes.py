@@ -12,6 +12,7 @@ Provider/client/refine/response-helper bodies live in
 
 from __future__ import annotations
 
+import asyncio
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -28,6 +29,7 @@ from hansard_gateway.render import parse_iso_date
 from hansard_gateway.models import SearchPage
 from hansard_gateway.search.providers import (
     _PROTECTED_HEADERS,
+    TermSnapshot,
     admission_response,
     bad_request,
     format_response,
@@ -67,7 +69,7 @@ def register_search_routes(
         limit = max(cfg.search_min_page, min(limit, cfg.search_max_limit))
         from_ = from_ or request.query_params.get("from")
         date_from, date_to = parse_iso_date(from_), parse_iso_date(to)
-        if len(q) > cfg.search_max_query_len:
+        if max(len(q), len(speaker or "")) > cfg.search_max_query_len:
             return bad_request(fmt=format, token=ctx.token)
         if page < cfg.search_min_page:
             correction, detail = corrected_form_for_422(
@@ -141,13 +143,22 @@ def register_search_routes(
             return format_response(
                 render.render_search_format(page=result, fmt=format,
                                             token=ctx.token), fmt=format)
+        # The recovery sections compare the query with the whole term table.
+        # That runs in a thread so other requests are still answered; the
+        # terms are read here because the index is not shared across threads.
+        refine = (
+            search_refine(index=index, token=ctx.token, page=result,
+                          ranked=ranked)
+            if pages else
+            await asyncio.to_thread(
+                search_refine, index=TermSnapshot(index.terms_by_norm()),
+                token=ctx.token, page=result, ranked=ranked))
         return HTMLResponse(
             render.render_search(
                 page=result, token=ctx.token,
                 page_note=page_note(sweep=sweep, ranked=ranked, page=page,
                                     page_count=pages),
-                refine=search_refine(index=index, token=ctx.token,
-                                     page=result, ranked=ranked)),
+                refine=refine),
             headers=_PROTECTED_HEADERS)
 
     @protected.get("/date/{day}", responses=date_responses())

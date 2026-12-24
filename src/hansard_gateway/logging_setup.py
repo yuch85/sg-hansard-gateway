@@ -12,8 +12,10 @@ the URL path, so a default access log would record it.
 from __future__ import annotations
 
 from urllib.parse import urlsplit
+import ipaddress
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 from pathlib import Path
@@ -59,11 +61,21 @@ _LOG_FIELDS: tuple[str, ...] = (
     "response_size",
     # 2026-09-18 search-hop diagnosis fields (mission 005):
     "remote_addr_class",
+    "peer_addr",
     "user_agent",
     "content_encoding",
     "accept_encoding",
     "reached_app_code",
 )
+
+
+def _is_ip(value: str) -> bool:
+    """True when ``value`` is an IPv4 or IPv6 address."""
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
 
 
 def redact(value: Any) -> Any:
@@ -72,7 +84,9 @@ def redact(value: Any) -> Any:
         return _TOKEN_SHAPE_RE.sub("[REDACTED]", value)
     if isinstance(value, dict):
         return {k: redact(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, tuple):
+        return tuple(redact(v) for v in value)  # log arguments must stay a tuple
+    if isinstance(value, list):
         return [redact(v) for v in value]
     return value
 
@@ -109,6 +123,9 @@ class _StructuredFormatter(logging.Formatter):
             if field == "timestamp":
                 continue
             value = getattr(record, field, None)
+            if isinstance(value, str):
+                # Redact before cutting: a cut token no longer looks like one.
+                value = redact(value)[:_settings.log_max_field_len]
             if value is not None:
                 payload[field] = value
         extra = getattr(record, "extra_fields", None)
@@ -149,19 +166,18 @@ class RequestLoggerMiddleware:
             token_label = self._label_for_path(path)
 
         status_code = 200
-        body_chunks: list[bytes] = []
+        response_size = 0
 
         async def _send(message: dict[str, Any]) -> None:
-            nonlocal status_code
+            nonlocal status_code, response_size
             if message.get("type") == "http.response.start":
                 status_code = message.get("status", 200)
             elif message.get("type") == "http.response.body":
-                body_chunks.append(message.get("body", b""))
+                response_size += len(message.get("body", b""))
             await send(message)
 
         await self._app(scope, receive, _send)
         duration_ms = round((time.monotonic() - start) * 1000, 1)
-        response_size = sum(len(c) for c in body_chunks)
 
         logger = logging.getLogger(_GATEWAY_LOGGER)
         record = logger.makeRecord(
@@ -190,6 +206,10 @@ class RequestLoggerMiddleware:
         # and encoding negotiation, and that it reached app code (a log line
         # existing at all IS the arrival proof — Caddy sits upstream of this).
         record.remote_addr_class = self._remote_addr_class(scope)  # type: ignore[attr-defined]
+        # The address that really connected: X-Real-IP is only a claim when the
+        # request did not come through the proxy.
+        peer = scope.get("client")
+        record.peer_addr = str(peer[0]) if peer else None  # type: ignore[attr-defined]
         record.user_agent = self._user_agent(scope)  # type: ignore[attr-defined]
         record.content_encoding = self._content_encoding(scope)  # type: ignore[attr-defined]
         record.accept_encoding = self._accept_encoding(scope)  # type: ignore[attr-defined]
@@ -219,7 +239,7 @@ class RequestLoggerMiddleware:
             return None
         from urllib.parse import parse_qs
 
-        params = parse_qs(qs.decode("utf-8"))
+        params = parse_qs(qs.decode("utf-8", "replace"))
         values = params.get("q")
         return values[0] if values else None
 
@@ -236,7 +256,7 @@ class RequestLoggerMiddleware:
             if prefix:
                 return prefix
         qs = scope.get("query_string", b"")
-        return qs.decode("utf-8") if qs else None
+        return qs.decode("utf-8", "replace") if qs else None
 
     def _own_referer(self, scope: dict[str, Any]) -> bool:
         """True when the Referer header's host is our own public base
@@ -280,7 +300,7 @@ class RequestLoggerMiddleware:
         so that header is the discriminator between origin-arriving ChatGPT
         fetches (their IP) and LAN probes (private-range / 127.0.0.1)."""
         xri = cls._header_value(scope, b"x-real-ip")
-        if xri:
+        if xri and _is_ip(xri):
             if xri.startswith("192.168."):
                 return f"{_LAN_CLASS_LABEL}:{xri}"
             return f"public:{xri}"
@@ -362,7 +382,9 @@ def configure_logging(
         handler.addFilter(redactor)
         handlers.append(handler)
 
-    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler = RotatingFileHandler(
+        log_path, encoding="utf-8", maxBytes=cfg.log_max_bytes,
+        backupCount=cfg.log_backup_count)
     file_handler.setFormatter(formatter)
     file_handler.addFilter(redactor)
     handlers.append(file_handler)
