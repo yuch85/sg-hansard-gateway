@@ -200,6 +200,17 @@ def _speaker_counts(hits: tuple[SearchHit, ...]) -> list[str]:
     return [n for n, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
+class TermSnapshot:
+    """The stored terms, already read: all the recovery sections need."""
+
+    def __init__(self, terms: list) -> None:
+        self._terms = terms
+
+    def terms_by_norm(self) -> list:
+        """Same rows as ``IndexService.terms_by_norm``."""
+        return self._terms
+
+
 def search_refine(
     *, index, token: str, page: SearchPage, ranked: Ranked,
 ) -> dict[str, list[dict[str, str]]]:

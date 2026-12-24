@@ -8,6 +8,7 @@ so main.py stays under the 300-LOC cap.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import replace
 from typing import Optional
@@ -24,6 +25,7 @@ from hansard_gateway.sprs.cache import ReportCache
 from hansard_gateway.sprs.client import SprsClient, UpstreamError
 from hansard_gateway.sprs.payload import from_result_html, parse_topic, topic_source_url
 from hansard_gateway.report_id import validate_report_id
+from hansard_gateway.search.providers import admission_response
 
 #: Allowed ``format`` query values (spec §12); HTML is the default.
 _FORMATS: frozenset[str] = frozenset({"html", "json", "text"})
@@ -131,6 +133,9 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
         # and the upstream HTTP status on the failure path (2026-09-18 diag).
         request.scope["state"]["cache_hit"] = cached is not None
         if cached is None:
+            admission = await gate.admit(token_label=ctx.token_label)
+            if not admission.admitted:
+                return admission_response(admission, fmt=format, token=ctx.token)
             client = SprsClient(settings=cfg, gate=gate, token_label=ctx.token_label)
             try:
                 result_html = await client.fetch_topic(report_id=report_id)
@@ -162,7 +167,10 @@ def register_report_route(protected, *, cfg: Settings, gate, cache, index) -> No
                 ),
             )
             try:
-                cached = parse_topic(payload, report_id=report_id)
+                # In a thread: a long debate takes a while to parse, and the
+                # other requests should not wait for it.
+                cached = await asyncio.to_thread(
+                    parse_topic, payload, report_id=report_id)
             except ValueError as exc:
                 # Unparseable payload → 502 (spec §17), never fabricate text.
                 from hansard_gateway.main import _error_response

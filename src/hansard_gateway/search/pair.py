@@ -94,6 +94,9 @@ class PairSearchProvider:
         except ValueError as exc:
             logger.warning("pair upstream non-JSON body", extra={"err": str(exc)})
             return self._unavailable_page(query, page, limit)
+        if not isinstance(data, dict):
+            logger.warning("pair upstream body is not an object")
+            return self._unavailable_page(query, page, limit)
         self._unavailable_reason = None
         total = self._total(data)
         results = data.get("searchResults", [])

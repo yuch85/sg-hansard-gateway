@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from hansard_gateway.config import settings
 from hansard_gateway.index.extract import STOPWORDS, norm
 
 
@@ -97,20 +98,25 @@ def _in_band(row_norm: str, query_words: list[str]) -> bool:
     )
 
 
-def _rank_tier(row_norm: str, query_words: list[str]) -> int:
-    """0 = exact word overlap, 1 = DL distance <= 2 on any word pair."""
+def _rank_tier(
+    row_norm: str, query_words: list[str], near: dict[str, bool]
+) -> int:
+    """0 = exact word overlap, 1 = DL distance <= 2 on any word pair.
+
+    ``near`` remembers the answer per term word: the table repeats its words
+    many times, and the distance is the expensive part."""
     term_words = [w for w in row_norm.split(" ") if w]
     if set(term_words) & set(query_words):
         return 0
-    dl = min(
-        (
-            osa_distance(qw, tw)
-            for qw in query_words
-            for tw in term_words
-        ),
-        default=3,
-    )
-    return 1 if dl <= 2 else 2
+    for word in term_words:
+        if word not in near:
+            near[word] = any(
+                abs(len(qw) - len(word)) <= 2 and osa_distance(qw, word) <= 2
+                for qw in query_words
+            )
+        if near[word]:
+            return 1
+    return 2
 
 
 def suggest_terms(*, query: str, index, limit: int) -> list[tuple[str, int]]:
@@ -121,8 +127,9 @@ def suggest_terms(*, query: str, index, limit: int) -> list[tuple[str, int]]:
     the spec §6.1 tiers. A query whose words are all stopwords, or an empty
     index, yields []."""
     rows: list[tuple[str, str, int]] = index.terms_by_norm()
-    query_words = _words(query)
+    query_words = list(dict.fromkeys(_words(query)))[:settings.suggest_max_words]
     query_set = set(query_words)
+    near: dict[str, bool] = {}
     query_grams = _three_grams(query_words)
     query_norm = norm(query)
     if not query_set or not rows:
@@ -137,7 +144,7 @@ def suggest_terms(*, query: str, index, limit: int) -> list[tuple[str, int]]:
         shared = len(query_grams & _three_grams(
             [w for w in tnorm.split(" ") if w]
         ))
-        key = (_rank_tier(tnorm, query_words), -shared, -doc_count, surface)
+        key = (_rank_tier(tnorm, query_words, near), -shared, -doc_count, surface)
         scored.append((key, surface, doc_count))
 
     scored.sort(key=lambda t: t[0])

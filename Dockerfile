@@ -74,6 +74,7 @@ RUN uv sync --frozen --no-dev
 ENV PATH=/app/.venv/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin \
     HANSARD_INDEX_DB_PATH=/data/index.db \
     HANSARD_TOKENS_PATH=/data/tokens.yaml \
+    HANSARD_LOG_FILE=/data/logs/hansard-gateway.log \
     HANSARD_APP_PORT=8000 \
     UV_NO_SYNC=1
 

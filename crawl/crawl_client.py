@@ -120,6 +120,11 @@ class CrawlClient:
                 end_index=offset + page_size - 1,
             )
             fetches += 1
+            if fetches > self._settings.crawl_max_pages_per_sitting:
+                # Not recorded as complete: the date is tried again later.
+                raise CrawlTransientError(
+                    sitting=sitting, status=None,
+                    detail=f"more than {fetches - 1} pages for one sitting")
             if rows:
                 total = max(total, self._max_result(rows))
             gained = 0

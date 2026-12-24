@@ -5,6 +5,20 @@
 # hansard.example.org is a placeholder — substitute your domain. For local
 # testing use :80 instead; Caddy handles auto-HTTPS for real domains.
 
+{
+    # Caddy's error log records the full URI when the app does not answer,
+    # and the capability token is in that URI. Mask it.
+    log default {
+        format filter {
+            wrap json
+            fields {
+                request>uri regexp "/a/[^/?]+" "/a/REDACTED"
+                request>headers>Referer regexp "/a/[^/?]+" "/a/REDACTED"
+            }
+        }
+    }
+}
+
 hansard.example.org {
     # Response compression.
     encode zstd gzip

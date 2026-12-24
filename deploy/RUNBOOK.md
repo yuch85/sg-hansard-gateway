@@ -250,7 +250,7 @@ docker run -d --name hansard-gateway --restart unless-stopped \
 
 See README "Token management" — generate on the host
 (`uv run hg-tokens generate <label>`), the store lands in `<HOME_HANSARD_DIR>`,
-restart the container (no hot-reload).
+which the running container reads on the next request.
 
 ### 4. Crawl
 
@@ -696,12 +696,8 @@ docker exec hansard-gateway hg-tokens list
 HANSARD_TOKENS_PATH=<HOME_HANSARD_DIR>/tokens.yaml uv run hg-tokens <subcommand>
 ```
 
-The sha256 store has no hot-reload guarantee — restart the container after
-token changes:
-
-```bash
-docker restart hansard-gateway
-```
+The running container reads the changed store on the next request, so a
+rotated or disabled token stops working at once. No restart is needed.
 
 Expected: `hg-tokens list` shows the three migrated team tokens (labels
 only — no live token values appear anywhere in this runbook; paths only).

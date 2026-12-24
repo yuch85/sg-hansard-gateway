@@ -14,7 +14,9 @@ services:
     # use `build: ../..`.
     image: ghcr.io/yuch85/sg-hansard-gateway:latest
     ports:
-      - "8000:8000"
+      # Loopback only, for checks on this host. Caddy uses the internal
+      # network, and the token in the URL must not travel over plain HTTP.
+      - "127.0.0.1:8000:8000"
     volumes:
       # Named volume for the index DB. For a LIVE deployment bind-mount the
       # host index dir instead (e.g. type: bind, source: <HOME_HANSARD_DIR>,
