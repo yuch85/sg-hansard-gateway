@@ -22,6 +22,7 @@ No image yet.
 - An unexpected Pair response no longer fails the whole search.
 - The container also runs as a non-root user: see the README.
 - Log messages with arguments are no longer dropped by the redaction filter.
+- In the image the log file defaults to `/data/logs/hansard-gateway.log`.
 - `certifi` and `soupsieve` are updated.
 - The example compose files publish the app port on loopback only, and the
   example Caddyfile masks tokens in Caddy's error log.
